@@ -34,6 +34,9 @@ const METHOD_NAMES = {
   activeEntitlementKeysOffline: 'active_entitlement_keys_offline',
   getRemoteConfigs: 'get_remote_configs',
   getExperimentAssignment: 'get_experiment_assignment',
+  getCachedExperimentAssignment: 'get_cached_experiment_assignment',
+  refreshExperiments: 'refresh_experiments',
+  logExperimentExposure: 'log_experiment_exposure',
   setLogLevel: 'set_log_level',
   enableAppleSearchAdsTracking: 'enable_apple_search_ads_tracking',
   presentOfferCodeRedeemSheet: 'present_offer_code_redeem_sheet',
@@ -246,6 +249,20 @@ function optionalStringArray(value: unknown, fieldName: string): string[] {
   return value.map((item, index) =>
     requireString(item, `${fieldName}[${index}]`)
   );
+}
+
+function optionalObjectArray<T>(
+  value: unknown,
+  fieldName: string,
+  mapper: (entry: JsonObject) => T
+): T[] {
+  if (value == null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new Error(`${fieldName} must be an array.`);
+  }
+  return value.map((entry) => mapper(requireRecord(entry, `${fieldName}[]`)));
 }
 
 function mapStringRecord(
@@ -919,6 +936,8 @@ export enum AppActorSubscriptionStatus {
   Active = 'active',
   GracePeriod = 'grace_period',
   BillingRetry = 'billing_retry',
+  Paused = 'paused',
+  OnHold = 'on_hold',
   Expired = 'expired',
   Revoked = 'revoked',
   Upgraded = 'upgraded',
@@ -991,9 +1010,39 @@ export enum AppActorAttributionStatus {
 
 export enum AppActorPurchaseStatus {
   Purchased = 'purchased',
+  Queued = 'queued',
   Cancelled = 'cancelled',
   Pending = 'pending',
   Restored = 'restored',
+  Unknown = 'unknown',
+}
+
+export enum AppActorSubscriptionPeriodUnit {
+  Day = 'day',
+  Week = 'week',
+  Month = 'month',
+  Year = 'year',
+  Unknown = 'unknown',
+}
+
+export enum AppActorSubscriptionOfferType {
+  Introductory = 'introductory',
+  Promotional = 'promotional',
+  WinBack = 'winBack',
+  Unknown = 'unknown',
+}
+
+export enum AppActorOfferPaymentMode {
+  FreeTrial = 'freeTrial',
+  PayAsYouGo = 'payAsYouGo',
+  PayUpFront = 'payUpFront',
+  Unknown = 'unknown',
+}
+
+export enum AppActorRecurrenceMode {
+  InfiniteRecurring = 'infinite_recurring',
+  FiniteRecurring = 'finite_recurring',
+  NonRecurring = 'non_recurring',
   Unknown = 'unknown',
 }
 
@@ -1090,6 +1139,7 @@ function parseSubscriptionStatus(value: unknown): AppActorSubscriptionStatus {
     {
       gracePeriod: AppActorSubscriptionStatus.GracePeriod,
       billingRetry: AppActorSubscriptionStatus.BillingRetry,
+      onHold: AppActorSubscriptionStatus.OnHold,
     }
   );
 }
@@ -1143,6 +1193,63 @@ function parseVerificationResult(value: unknown): AppActorVerificationResult {
     Object.values(AppActorVerificationResult),
     value,
     AppActorVerificationResult.NotRequested
+  );
+}
+
+function parseSubscriptionPeriodUnit(
+  value: unknown
+): AppActorSubscriptionPeriodUnit {
+  if (typeof value !== 'string') {
+    return AppActorSubscriptionPeriodUnit.Unknown;
+  }
+  return fromEnumValue(
+    Object.values(AppActorSubscriptionPeriodUnit),
+    value.toLowerCase(),
+    AppActorSubscriptionPeriodUnit.Unknown
+  );
+}
+
+function parseSubscriptionOfferType(
+  value: unknown
+): AppActorSubscriptionOfferType {
+  return fromEnumValue(
+    Object.values(AppActorSubscriptionOfferType),
+    value,
+    AppActorSubscriptionOfferType.Unknown,
+    {
+      win_back: AppActorSubscriptionOfferType.WinBack,
+      winback: AppActorSubscriptionOfferType.WinBack,
+    }
+  );
+}
+
+function parseOfferPaymentMode(value: unknown): AppActorOfferPaymentMode {
+  return fromEnumValue(
+    Object.values(AppActorOfferPaymentMode),
+    value,
+    AppActorOfferPaymentMode.Unknown,
+    {
+      free_trial: AppActorOfferPaymentMode.FreeTrial,
+      pay_as_you_go: AppActorOfferPaymentMode.PayAsYouGo,
+      discounted_recurring: AppActorOfferPaymentMode.PayAsYouGo,
+      discountedRecurring: AppActorOfferPaymentMode.PayAsYouGo,
+      pay_up_front: AppActorOfferPaymentMode.PayUpFront,
+      single_payment: AppActorOfferPaymentMode.PayUpFront,
+      singlePayment: AppActorOfferPaymentMode.PayUpFront,
+    }
+  );
+}
+
+function parseRecurrenceMode(value: unknown): AppActorRecurrenceMode {
+  return fromEnumValue(
+    Object.values(AppActorRecurrenceMode),
+    value,
+    AppActorRecurrenceMode.Unknown,
+    {
+      infiniteRecurring: AppActorRecurrenceMode.InfiniteRecurring,
+      finiteRecurring: AppActorRecurrenceMode.FiniteRecurring,
+      nonRecurring: AppActorRecurrenceMode.NonRecurring,
+    }
   );
 }
 
@@ -1400,6 +1507,54 @@ export function appActorVerificationResultFromString(
   value: string
 ): AppActorVerificationResult {
   return parseVerificationResult(value);
+}
+
+export function appActorSubscriptionPeriodUnitWireValue(
+  value: AppActorSubscriptionPeriodUnit
+): string {
+  return value;
+}
+
+export function appActorSubscriptionPeriodUnitFromString(
+  value: string
+): AppActorSubscriptionPeriodUnit {
+  return parseSubscriptionPeriodUnit(value);
+}
+
+export function appActorSubscriptionOfferTypeWireValue(
+  value: AppActorSubscriptionOfferType
+): string {
+  return value;
+}
+
+export function appActorSubscriptionOfferTypeFromString(
+  value: string
+): AppActorSubscriptionOfferType {
+  return parseSubscriptionOfferType(value);
+}
+
+export function appActorOfferPaymentModeWireValue(
+  value: AppActorOfferPaymentMode
+): string {
+  return value;
+}
+
+export function appActorOfferPaymentModeFromString(
+  value: string
+): AppActorOfferPaymentMode {
+  return parseOfferPaymentMode(value);
+}
+
+export function appActorRecurrenceModeWireValue(
+  value: AppActorRecurrenceMode
+): string {
+  return value;
+}
+
+export function appActorRecurrenceModeFromString(
+  value: string
+): AppActorRecurrenceMode {
+  return parseRecurrenceMode(value);
 }
 
 export class AppActorError extends Error {
@@ -1792,6 +1947,48 @@ export class AppActorAsaDiagnostics {
   }
 }
 
+export class AppActorExperimentTarget {
+  static readonly typeOffering = 'offering';
+  static readonly typeScreen = 'screen';
+  static readonly typeRemoteConfig = 'remote_config';
+
+  constructor(
+    public readonly type: string,
+    public readonly offeringId: string | null = null,
+    public readonly screenRevisionId: string | null = null,
+    public readonly remoteConfigValueId: string | null = null
+  ) {}
+
+  get isOffering(): boolean {
+    return this.type === AppActorExperimentTarget.typeOffering;
+  }
+
+  get isScreen(): boolean {
+    return this.type === AppActorExperimentTarget.typeScreen;
+  }
+
+  get isRemoteConfig(): boolean {
+    return this.type === AppActorExperimentTarget.typeRemoteConfig;
+  }
+
+  equals(other: unknown): boolean {
+    return (
+      other instanceof AppActorExperimentTarget &&
+      appActorModelEquals(this, other)
+    );
+  }
+
+  static fromJson(json: JsonObject): AppActorExperimentTarget {
+    return new AppActorExperimentTarget(
+      optionalString(json.type, 'type') ?? '',
+      optionalString(json.offering_id, 'offering_id') ?? null,
+      optionalString(json.screen_revision_id, 'screen_revision_id') ?? null,
+      optionalString(json.remote_config_value_id, 'remote_config_value_id') ??
+        null
+    );
+  }
+}
+
 export class AppActorExperimentAssignment {
   constructor(
     public readonly experimentId: string,
@@ -1800,7 +1997,11 @@ export class AppActorExperimentAssignment {
     public readonly variantKey: string,
     public readonly payload: unknown,
     public readonly valueType: AppActorConfigValueType,
-    public readonly assignedAt: string
+    public readonly assignedAt: string,
+    public readonly target: AppActorExperimentTarget | null = null,
+    public readonly isHoldout = false,
+    public readonly exposureMode: string | null = null,
+    public readonly shouldReportExposure = false
   ) {}
 
   equals(other: unknown): boolean {
@@ -1820,7 +2021,16 @@ export class AppActorExperimentAssignment {
       parseConfigValueType(
         optionalString(json.value_type, 'value_type') ?? 'string'
       ),
-      optionalString(json.assigned_at, 'assigned_at') ?? ''
+      optionalString(json.assigned_at, 'assigned_at') ?? '',
+      json.target != null
+        ? AppActorExperimentTarget.fromJson(
+            requireRecord(json.target, 'target')
+          )
+        : null,
+      optionalBoolean(json.is_holdout, 'is_holdout') ?? false,
+      optionalString(json.exposure_mode, 'exposure_mode') ?? null,
+      optionalBoolean(json.should_report_exposure, 'should_report_exposure') ??
+        false
     );
   }
 }
@@ -1828,7 +2038,7 @@ export class AppActorExperimentAssignment {
 /**
  * A user's standing in one experiment — always returned, also when the user is
  * not in it, so callers never null-check. Use `AppActor.instance.getExperiment`
- * to get one (examples there).
+ * or `AppActor.instance.getCachedExperiment` to get one.
  */
 export class AppActorExperiment {
   constructor(
@@ -1851,6 +2061,26 @@ export class AppActorExperiment {
   /** The variant's payload, or `undefined` when not enrolled. */
   get payload(): unknown {
     return this.assignment?.payload;
+  }
+
+  /** The experiment target metadata, or `null` when not enrolled or untargeted. */
+  get target(): AppActorExperimentTarget | null {
+    return this.assignment?.target ?? null;
+  }
+
+  /** `true` when the user is in a holdout group for this experiment. */
+  get isHoldout(): boolean {
+    return this.assignment?.isHoldout ?? false;
+  }
+
+  /** The experiment's exposure mode (e.g. `'manual'` or `'auto'`), or `null`. */
+  get exposureMode(): string | null {
+    return this.assignment?.exposureMode ?? null;
+  }
+
+  /** `true` when the app should report exposure via `logExperimentExposure(experimentKey)`. */
+  get shouldReportExposure(): boolean {
+    return this.assignment?.shouldReportExposure ?? false;
   }
 
   /** `true` when the user is enrolled in the variant with this key. */
@@ -2240,6 +2470,123 @@ export class AppActorCustomerInfo {
   }
 }
 
+export class AppActorSubscriptionPeriod {
+  constructor(
+    public readonly value: number,
+    public readonly unit: AppActorSubscriptionPeriodUnit
+  ) {}
+
+  equals(other: unknown): boolean {
+    return (
+      other instanceof AppActorSubscriptionPeriod &&
+      appActorModelEquals(this, other)
+    );
+  }
+
+  static fromJson(json: JsonObject): AppActorSubscriptionPeriod {
+    return new AppActorSubscriptionPeriod(
+      optionalInteger(json.value, 'value') ?? 0,
+      parseSubscriptionPeriodUnit(optionalString(json.unit, 'unit'))
+    );
+  }
+}
+
+export class AppActorSubscriptionOffer {
+  constructor(
+    public readonly id: string | null,
+    public readonly type: AppActorSubscriptionOfferType,
+    public readonly paymentMode: AppActorOfferPaymentMode,
+    public readonly price: number,
+    public readonly localizedPriceString: string,
+    public readonly period: AppActorSubscriptionPeriod,
+    public readonly periodCount: number
+  ) {}
+
+  get isFreeTrial(): boolean {
+    return this.paymentMode === AppActorOfferPaymentMode.FreeTrial;
+  }
+
+  equals(other: unknown): boolean {
+    return (
+      other instanceof AppActorSubscriptionOffer &&
+      appActorModelEquals(this, other)
+    );
+  }
+
+  static fromJson(json: JsonObject): AppActorSubscriptionOffer {
+    return new AppActorSubscriptionOffer(
+      optionalString(json.id, 'id') ?? null,
+      parseSubscriptionOfferType(optionalString(json.type, 'type')),
+      parseOfferPaymentMode(optionalString(json.payment_mode, 'payment_mode')),
+      optionalNumber(json.price, 'price') ?? 0,
+      optionalString(json.localized_price_string, 'localized_price_string') ??
+        '',
+      json.period != null
+        ? AppActorSubscriptionPeriod.fromJson(
+            requireRecord(json.period, 'period')
+          )
+        : new AppActorSubscriptionPeriod(
+            0,
+            AppActorSubscriptionPeriodUnit.Unknown
+          ),
+      optionalInteger(json.period_count, 'period_count') ?? 1
+    );
+  }
+}
+
+export class AppActorPricingPhase {
+  constructor(
+    public readonly billingPeriod: string | null = null,
+    public readonly formattedPrice: string | null = null,
+    public readonly priceAmountMicros: number | null = null,
+    public readonly currencyCode: string | null = null,
+    public readonly billingCycleCount: number | null = null,
+    public readonly recurrenceMode: AppActorRecurrenceMode | null = null,
+    public readonly period: AppActorSubscriptionPeriod | null = null,
+    public readonly isFreeTrial = false,
+    public readonly paymentMode: AppActorOfferPaymentMode | null = null
+  ) {}
+
+  equals(other: unknown): boolean {
+    return (
+      other instanceof AppActorPricingPhase && appActorModelEquals(this, other)
+    );
+  }
+
+  static fromJson(json: JsonObject): AppActorPricingPhase {
+    const rawRecurrenceMode = optionalString(
+      json.recurrence_mode,
+      'recurrence_mode'
+    );
+    const rawPaymentMode = optionalString(json.payment_mode, 'payment_mode');
+    const parsedPaymentMode =
+      rawPaymentMode != null ? parseOfferPaymentMode(rawPaymentMode) : null;
+    const explicitIsFreeTrial = optionalBoolean(
+      json.is_free_trial,
+      'is_free_trial'
+    );
+    const isFreeTrial =
+      explicitIsFreeTrial ??
+      parsedPaymentMode === AppActorOfferPaymentMode.FreeTrial;
+
+    return new AppActorPricingPhase(
+      optionalString(json.billing_period, 'billing_period') ?? null,
+      optionalString(json.formatted_price, 'formatted_price') ?? null,
+      optionalInteger(json.price_amount_micros, 'price_amount_micros') ?? null,
+      optionalString(json.currency_code, 'currency_code') ?? null,
+      optionalInteger(json.billing_cycle_count, 'billing_cycle_count') ?? null,
+      rawRecurrenceMode != null ? parseRecurrenceMode(rawRecurrenceMode) : null,
+      json.period != null
+        ? AppActorSubscriptionPeriod.fromJson(
+            requireRecord(json.period, 'period')
+          )
+        : null,
+      isFreeTrial,
+      parsedPaymentMode
+    );
+  }
+}
+
 export class AppActorPackage {
   /**
    * The developer-defined lookup key of this package (trimmed; `undefined`
@@ -2269,9 +2616,34 @@ export class AppActorPackage {
     public readonly position?: number,
     public readonly serverId?: string,
     public readonly offeringId?: string,
-    lookupKey?: string
+    lookupKey?: string,
+    public readonly subscriptionGroupId: string | null = null,
+    public readonly subscriptionPeriod: AppActorSubscriptionPeriod | null = null,
+    public readonly introductoryOffer: AppActorSubscriptionOffer | null = null,
+    public readonly isEligibleForIntroOffer = false,
+    public readonly promotionalOffers: readonly AppActorSubscriptionOffer[] = [],
+    public readonly pricingPhases: readonly AppActorPricingPhase[] = []
   ) {
     this.lookupKey = normalizePackageLookupKey(lookupKey);
+  }
+
+  /**
+   * Returns `true` when this package offers an eligible free trial — either an
+   * eligible `FreeTrial` introductory offer or a free-trial pricing phase
+   * (Google Play only returns phases the user is eligible for).
+   */
+  get hasFreeTrial(): boolean {
+    if (
+      this.isEligibleForIntroOffer &&
+      this.introductoryOffer?.paymentMode === AppActorOfferPaymentMode.FreeTrial
+    ) {
+      return true;
+    }
+    return this.pricingPhases.some(
+      (phase) =>
+        phase.isFreeTrial ||
+        phase.paymentMode === AppActorOfferPaymentMode.FreeTrial
+    );
   }
 
   toPurchaseParams(): JsonObject {
@@ -2319,7 +2691,33 @@ export class AppActorPackage {
       optionalInteger(json.position, 'position'),
       optionalString(json.server_id, 'server_id'),
       optionalString(json.offering_id, 'offering_id'),
-      optionalString(json.lookup_key, 'lookup_key')
+      optionalString(json.lookup_key, 'lookup_key'),
+      optionalString(json.subscription_group_id, 'subscription_group_id') ??
+        null,
+      json.subscription_period != null
+        ? AppActorSubscriptionPeriod.fromJson(
+            requireRecord(json.subscription_period, 'subscription_period')
+          )
+        : null,
+      json.introductory_offer != null
+        ? AppActorSubscriptionOffer.fromJson(
+            requireRecord(json.introductory_offer, 'introductory_offer')
+          )
+        : null,
+      optionalBoolean(
+        json.is_eligible_for_intro_offer,
+        'is_eligible_for_intro_offer'
+      ) ?? false,
+      optionalObjectArray(
+        json.promotional_offers,
+        'promotional_offers',
+        AppActorSubscriptionOffer.fromJson
+      ),
+      optionalObjectArray(
+        json.pricing_phases,
+        'pricing_phases',
+        AppActorPricingPhase.fromJson
+      )
     );
   }
 }
@@ -2417,6 +2815,10 @@ export class AppActorOffering {
 export class AppActorOfferings {
   constructor(
     public readonly current: AppActorOffering | null = null,
+    /**
+     * All available offerings keyed by each offering's `offeringKey`
+     * (the dashboard `lookupKey` when set, otherwise its backend `id`).
+     */
     public readonly all: JsonMap<AppActorOffering> = {},
     public readonly productEntitlements: JsonMap<string[]> = {},
     public readonly verification = AppActorVerificationResult.NotRequested
@@ -2431,8 +2833,18 @@ export class AppActorOfferings {
     });
   }
 
-  offering(id: string): AppActorOffering | undefined {
-    return this.all[id];
+  /**
+   * Looks up an offering by `offeringKey` (the key in `all`) or backend `id`.
+   * Checks `all[keyOrId]` first, then falls back to scanning values for a
+   * matching `id` or `offeringKey`.
+   */
+  offering(keyOrId: string): AppActorOffering | undefined {
+    if (Object.prototype.hasOwnProperty.call(this.all, keyOrId)) {
+      return this.all[keyOrId];
+    }
+    return Object.values(this.all).find(
+      (item) => item.id === keyOrId || item.offeringKey === keyOrId
+    );
   }
 
   /**
@@ -2443,6 +2855,12 @@ export class AppActorOfferings {
    * ```
    */
   getOffering(offeringKey: string): AppActorOffering | undefined {
+    if (Object.prototype.hasOwnProperty.call(this.all, offeringKey)) {
+      const direct = this.all[offeringKey];
+      if (direct != null && direct.offeringKey === offeringKey) {
+        return direct;
+      }
+    }
     return Object.values(this.all).find(
       (item) => item.offeringKey === offeringKey
     );
@@ -2475,7 +2893,8 @@ export class AppActorPurchaseInfo {
     public readonly transactionId?: string,
     public readonly originalTransactionId?: string,
     public readonly purchaseDate?: string,
-    public readonly isSandbox?: boolean
+    public readonly isSandbox?: boolean,
+    public readonly quantity = 1
   ) {}
 
   static fromJson(json: JsonObject): AppActorPurchaseInfo {
@@ -2485,7 +2904,8 @@ export class AppActorPurchaseInfo {
       optionalString(json.transaction_id, 'transaction_id'),
       optionalString(json.original_transaction_id, 'original_transaction_id'),
       optionalString(json.purchase_date, 'purchase_date'),
-      optionalBoolean(json.is_sandbox, 'is_sandbox')
+      optionalBoolean(json.is_sandbox, 'is_sandbox'),
+      optionalInteger(json.quantity, 'quantity') ?? 1
     );
   }
 }
@@ -2499,6 +2919,10 @@ export class AppActorPurchaseResult {
 
   get isPurchased(): boolean {
     return this.status === AppActorPurchaseStatus.Purchased;
+  }
+
+  get isQueued(): boolean {
+    return this.status === AppActorPurchaseStatus.Queued;
   }
 
   get isCancelled(): boolean {
@@ -3183,6 +3607,52 @@ export class AppActor {
       experimentKey,
       await this.getExperimentAssignment(experimentKey)
     );
+  }
+
+  /**
+   * Returns the cached assignment for `experimentKey` without making a network
+   * call, or `null` when not cached or not enrolled.
+   */
+  async getCachedExperimentAssignment(
+    experimentKey: string
+  ): Promise<AppActorExperimentAssignment | null> {
+    const response = await execute(METHOD_NAMES.getCachedExperimentAssignment, {
+      experiment_key: experimentKey,
+    });
+    if (response.experiment_key == null) {
+      return null;
+    }
+    return AppActorExperimentAssignment.fromJson(response);
+  }
+
+  /**
+   * Returns the user's cached standing in an experiment without making a
+   * network call. Never returns `null` — check `isEnrolled` or read typed
+   * defaults directly.
+   */
+  async getCachedExperiment(experimentKey: string): Promise<AppActorExperiment> {
+    return new AppActorExperiment(
+      experimentKey,
+      await this.getCachedExperimentAssignment(experimentKey)
+    );
+  }
+
+  /**
+   * Refreshes experiment assignments from the AppActor backend.
+   */
+  async refreshExperiments(): Promise<void> {
+    await execute(METHOD_NAMES.refreshExperiments);
+  }
+
+  /**
+   * Logs an experiment exposure event for `experimentKey`. Call this when a
+   * user actually sees a variant whose `shouldReportExposure` is `true`
+   * (manual exposure mode).
+   */
+  async logExperimentExposure(experimentKey: string): Promise<void> {
+    await execute(METHOD_NAMES.logExperimentExposure, {
+      experiment_key: experimentKey,
+    });
   }
 
   async getRemoteConfig(key: string): Promise<AppActorRemoteConfigItem | null> {

@@ -63,10 +63,15 @@ import {
   type AppActorEventSubscription,
   AppActorConfigValueType,
   AppActorEntitlementInfo,
+  AppActorExperiment,
   AppActorExperimentAssignment,
+  AppActorExperimentTarget,
   AppActorIntegrationIdentifier,
   appActorIntegrationIdentifierFromString,
   AppActorLogLevel,
+  AppActorOfferPaymentMode,
+  appActorOfferPaymentModeFromString,
+  appActorOfferPaymentModeWireValue,
   AppActorOptions,
   AppActorOffering,
   AppActorOfferings,
@@ -76,12 +81,18 @@ import {
   appActorPackageTypeWireValue,
   appActorModelEquals,
   AppActorPlatformKeys,
+  AppActorPricingPhase,
+  AppActorPurchaseInfo,
   AppActorReceiptPipelineEvent,
   AppActorPurchaseIntent,
   AppActorPurchaseResult,
   AppActorProductType,
   AppActorPurchaseStatus,
   appActorPurchaseStatusFromString,
+  appActorPurchaseStatusWireValue,
+  AppActorRecurrenceMode,
+  appActorRecurrenceModeFromString,
+  appActorRecurrenceModeWireValue,
   AppActorRemoteConfigItem,
   AppActorRemoteConfigs,
   AppActorStoreCapability,
@@ -91,9 +102,20 @@ import {
   appActorStoreFromString,
   appActorStoreWireValue,
   AppActorStorefront,
+  AppActorSubscriptionOffer,
+  AppActorSubscriptionOfferType,
+  appActorSubscriptionOfferTypeFromString,
+  appActorSubscriptionOfferTypeWireValue,
+  AppActorSubscriptionPeriod,
+  AppActorSubscriptionPeriodUnit,
+  appActorSubscriptionPeriodUnitFromString,
+  appActorSubscriptionPeriodUnitWireValue,
   AppActorSubscriptionReplacementMode,
   appActorSubscriptionReplacementModeFromString,
   AppActorSubscriptionInfo,
+  AppActorSubscriptionStatus,
+  appActorSubscriptionStatusFromString,
+  appActorSubscriptionStatusWireValue,
   AppActorTokenBalance,
   AppActorVerificationResult,
   appActorVerificationResultIsVerified,
@@ -2432,5 +2454,770 @@ describe('AppActor React Native', () => {
       'get_offerings',
       'get_cached_offerings',
     ]);
+  });
+
+  it('parses queued purchase status and purchaseInfo quantity end-to-end', async () => {
+    mockExecute.mockResolvedValueOnce(
+      success({
+        status: 'queued',
+        customer_info: {
+          app_user_id: 'user_queued',
+          active_entitlement_keys: ['premium'],
+        },
+        purchase_info: {
+          store: 'app_store',
+          product_id: 'com.app.coins100',
+          transaction_id: 'txn_q_1',
+          original_transaction_id: 'orig_q_1',
+          purchase_date: '2026-12-08T10:00:00.000Z',
+          is_sandbox: true,
+          quantity: 3,
+        },
+      })
+    );
+
+    const result = await AppActor.instance.purchasePackage(testPackage(), {
+      quantity: 3,
+    });
+
+    expect(result.status).toBe(AppActorPurchaseStatus.Queued);
+    expect(result.isQueued).toBe(true);
+    expect(result.isPurchased).toBe(false);
+    expect(result.isPending).toBe(false);
+    expect(result.isCancelled).toBe(false);
+    expect(result.isRestored).toBe(false);
+    expect(result.customerInfo?.appUserId).toBe('user_queued');
+    expect(result.purchaseInfo?.quantity).toBe(3);
+
+    expect(appActorPurchaseStatusWireValue(AppActorPurchaseStatus.Queued)).toBe(
+      'queued'
+    );
+    expect(appActorPurchaseStatusFromString('queued')).toBe(
+      AppActorPurchaseStatus.Queued
+    );
+
+    const defaultQty = AppActorPurchaseInfo.fromJson({
+      store: 'play_store',
+      product_id: 'com.app.monthly',
+    });
+    expect(defaultQty.quantity).toBe(1);
+
+    const truncatedQty = AppActorPurchaseInfo.fromJson({
+      store: 'app_store',
+      product_id: 'com.app.coins',
+      quantity: 2.9,
+    });
+    expect(truncatedQty.quantity).toBe(2);
+
+    expect(() =>
+      AppActorPurchaseInfo.fromJson({
+        store: 'app_store',
+        product_id: 'com.app.coins',
+        quantity: 'three',
+      })
+    ).toThrow('quantity must be a number.');
+
+    const queuedWithoutInfo = AppActorPurchaseResult.fromJson({
+      status: 'queued',
+    });
+    expect(queuedWithoutInfo.isQueued).toBe(true);
+    expect(queuedWithoutInfo.customerInfo).toBeUndefined();
+    expect(queuedWithoutInfo.purchaseInfo).toBeUndefined();
+  });
+
+  it('parses paused and on_hold subscription statuses', () => {
+    expect(
+      appActorSubscriptionStatusWireValue(AppActorSubscriptionStatus.Paused)
+    ).toBe('paused');
+    expect(
+      appActorSubscriptionStatusWireValue(AppActorSubscriptionStatus.OnHold)
+    ).toBe('on_hold');
+    expect(appActorSubscriptionStatusFromString('paused')).toBe(
+      AppActorSubscriptionStatus.Paused
+    );
+    expect(appActorSubscriptionStatusFromString('on_hold')).toBe(
+      AppActorSubscriptionStatus.OnHold
+    );
+    expect(appActorSubscriptionStatusFromString('onHold')).toBe(
+      AppActorSubscriptionStatus.OnHold
+    );
+
+    const pausedEntitlement = AppActorEntitlementInfo.fromJson({
+      identifier: 'premium',
+      is_active: false,
+      subscription_status: 'paused',
+    });
+    const onHoldEntitlement = AppActorEntitlementInfo.fromJson({
+      identifier: 'premium',
+      is_active: false,
+      subscription_status: 'on_hold',
+    });
+    const camelOnHoldEntitlement = AppActorEntitlementInfo.fromJson({
+      identifier: 'premium',
+      is_active: false,
+      subscription_status: 'onHold',
+    });
+
+    expect(pausedEntitlement.subscriptionStatus).toBe(
+      AppActorSubscriptionStatus.Paused
+    );
+    expect(onHoldEntitlement.subscriptionStatus).toBe(
+      AppActorSubscriptionStatus.OnHold
+    );
+    expect(camelOnHoldEntitlement.subscriptionStatus).toBe(
+      AppActorSubscriptionStatus.OnHold
+    );
+  });
+
+  it('aligns AppActorOfferings.all and offering(keyOrId) with offeringKey-keyed maps', () => {
+    const offerings = AppActorOfferings.fromJson({
+      current: {
+        id: 'off_uuid_main',
+        display_name: 'Main',
+        is_current: true,
+        lookup_key: 'default',
+        packages: [],
+      },
+      all: {
+        default: {
+          id: 'off_uuid_main',
+          display_name: 'Main',
+          is_current: true,
+          lookup_key: 'default',
+          packages: [],
+        },
+        onboarding: {
+          id: 'off_uuid_onboard',
+          display_name: 'Onboarding',
+          is_current: false,
+          lookup_key: 'onboarding',
+          packages: [],
+        },
+        off_uuid_nokey: {
+          id: 'off_uuid_nokey',
+          display_name: 'No Key',
+          is_current: false,
+          packages: [],
+        },
+      },
+      product_entitlements: {},
+      verification: 'verified',
+    });
+
+    // Direct lookup by offeringKey
+    expect(offerings.all.onboarding?.id).toBe('off_uuid_onboard');
+    expect(offerings.offering('onboarding')?.id).toBe('off_uuid_onboard');
+    expect(offerings.getOffering('onboarding')?.id).toBe('off_uuid_onboard');
+
+    // Fallback scan by backend id when all is keyed by offeringKey
+    expect(offerings.offering('off_uuid_onboard')?.offeringKey).toBe(
+      'onboarding'
+    );
+    expect(offerings.offering('off_uuid_main')?.offeringKey).toBe('default');
+    expect(offerings.offering('off_uuid_nokey')?.id).toBe('off_uuid_nokey');
+
+    // Legacy id-keyed map still resolves by offeringKey via fallback scan
+    const legacyOfferings = AppActorOfferings.fromJson({
+      all: {
+        off_legacy_1: {
+          id: 'off_legacy_1',
+          display_name: 'Legacy',
+          is_current: true,
+          lookup_key: 'promo_paywall',
+          packages: [],
+        },
+      },
+    });
+    expect(legacyOfferings.offering('off_legacy_1')?.id).toBe('off_legacy_1');
+    expect(legacyOfferings.offering('promo_paywall')?.id).toBe('off_legacy_1');
+    expect(legacyOfferings.getOffering('promo_paywall')?.id).toBe(
+      'off_legacy_1'
+    );
+    expect(legacyOfferings.getOffering('off_legacy_1')).toBeUndefined();
+
+    // Prototype keys do not leak
+    expect(offerings.offering('toString')).toBeUndefined();
+    expect(offerings.getOffering('toString')).toBeUndefined();
+  });
+
+  it('normalizes package offer enums and wire helpers across iOS and Android variants', () => {
+    expect(
+      appActorSubscriptionPeriodUnitWireValue(
+        AppActorSubscriptionPeriodUnit.Month
+      )
+    ).toBe('month');
+    expect(appActorSubscriptionPeriodUnitFromString('day')).toBe(
+      AppActorSubscriptionPeriodUnit.Day
+    );
+    expect(appActorSubscriptionPeriodUnitFromString('WEEK')).toBe(
+      AppActorSubscriptionPeriodUnit.Week
+    );
+    expect(appActorSubscriptionPeriodUnitFromString('year')).toBe(
+      AppActorSubscriptionPeriodUnit.Year
+    );
+    expect(appActorSubscriptionPeriodUnitFromString('decade')).toBe(
+      AppActorSubscriptionPeriodUnit.Unknown
+    );
+
+    expect(
+      appActorSubscriptionOfferTypeWireValue(
+        AppActorSubscriptionOfferType.WinBack
+      )
+    ).toBe('winBack');
+    expect(appActorSubscriptionOfferTypeFromString('introductory')).toBe(
+      AppActorSubscriptionOfferType.Introductory
+    );
+    expect(appActorSubscriptionOfferTypeFromString('promotional')).toBe(
+      AppActorSubscriptionOfferType.Promotional
+    );
+    expect(appActorSubscriptionOfferTypeFromString('winBack')).toBe(
+      AppActorSubscriptionOfferType.WinBack
+    );
+    expect(appActorSubscriptionOfferTypeFromString('win_back')).toBe(
+      AppActorSubscriptionOfferType.WinBack
+    );
+    expect(appActorSubscriptionOfferTypeFromString('custom')).toBe(
+      AppActorSubscriptionOfferType.Unknown
+    );
+
+    expect(
+      appActorOfferPaymentModeWireValue(AppActorOfferPaymentMode.FreeTrial)
+    ).toBe('freeTrial');
+    expect(appActorOfferPaymentModeFromString('freeTrial')).toBe(
+      AppActorOfferPaymentMode.FreeTrial
+    );
+    expect(appActorOfferPaymentModeFromString('free_trial')).toBe(
+      AppActorOfferPaymentMode.FreeTrial
+    );
+    expect(appActorOfferPaymentModeFromString('payAsYouGo')).toBe(
+      AppActorOfferPaymentMode.PayAsYouGo
+    );
+    expect(appActorOfferPaymentModeFromString('pay_as_you_go')).toBe(
+      AppActorOfferPaymentMode.PayAsYouGo
+    );
+    expect(appActorOfferPaymentModeFromString('discounted_recurring')).toBe(
+      AppActorOfferPaymentMode.PayAsYouGo
+    );
+    expect(appActorOfferPaymentModeFromString('payUpFront')).toBe(
+      AppActorOfferPaymentMode.PayUpFront
+    );
+    expect(appActorOfferPaymentModeFromString('pay_up_front')).toBe(
+      AppActorOfferPaymentMode.PayUpFront
+    );
+    expect(appActorOfferPaymentModeFromString('single_payment')).toBe(
+      AppActorOfferPaymentMode.PayUpFront
+    );
+    expect(appActorOfferPaymentModeFromString('unknown_mode')).toBe(
+      AppActorOfferPaymentMode.Unknown
+    );
+
+    expect(
+      appActorRecurrenceModeWireValue(AppActorRecurrenceMode.FiniteRecurring)
+    ).toBe('finite_recurring');
+    expect(appActorRecurrenceModeFromString('infinite_recurring')).toBe(
+      AppActorRecurrenceMode.InfiniteRecurring
+    );
+    expect(appActorRecurrenceModeFromString('infiniteRecurring')).toBe(
+      AppActorRecurrenceMode.InfiniteRecurring
+    );
+    expect(appActorRecurrenceModeFromString('finite_recurring')).toBe(
+      AppActorRecurrenceMode.FiniteRecurring
+    );
+    expect(appActorRecurrenceModeFromString('non_recurring')).toBe(
+      AppActorRecurrenceMode.NonRecurring
+    );
+    expect(appActorRecurrenceModeFromString('unexpected')).toBe(
+      AppActorRecurrenceMode.Unknown
+    );
+  });
+
+  it('deserializes iOS AppActorPackage offer metadata and evaluates hasFreeTrial', () => {
+    const iosTrialPkg = AppActorPackage.fromJson({
+      id: 'pkg_ios_annual',
+      package_type: 'annual',
+      product_id: 'com.app.pro.annual',
+      product_type: 'subscription',
+      store: 'app_store',
+      localized_price_string: '$59.99',
+      price: 59.99,
+      currency_code: 'USD',
+      subscription_group_id: '21482910',
+      subscription_period: { value: 1, unit: 'year' },
+      introductory_offer: {
+        type: 'introductory',
+        payment_mode: 'freeTrial',
+        price: 0,
+        localized_price_string: '$0.00',
+        period: { value: 7, unit: 'day' },
+        period_count: 1,
+      },
+      is_eligible_for_intro_offer: true,
+      promotional_offers: [
+        {
+          id: 'summer_50',
+          type: 'promotional',
+          payment_mode: 'payAsYouGo',
+          price: 4.99,
+          localized_price_string: '$4.99',
+          period: { value: 1, unit: 'month' },
+          period_count: 3,
+        },
+        {
+          id: 'comeback_2026',
+          type: 'win_back',
+          payment_mode: 'pay_up_front',
+          price: 29.99,
+          localized_price_string: '$29.99',
+          period: { value: 6, unit: 'month' },
+          period_count: 1,
+        },
+      ],
+    });
+
+    expect(iosTrialPkg.subscriptionGroupId).toBe('21482910');
+    expect(iosTrialPkg.subscriptionPeriod).toEqual(
+      new AppActorSubscriptionPeriod(1, AppActorSubscriptionPeriodUnit.Year)
+    );
+    expect(iosTrialPkg.isEligibleForIntroOffer).toBe(true);
+    expect(iosTrialPkg.hasFreeTrial).toBe(true);
+    expect(iosTrialPkg.introductoryOffer).toEqual(
+      new AppActorSubscriptionOffer(
+        null,
+        AppActorSubscriptionOfferType.Introductory,
+        AppActorOfferPaymentMode.FreeTrial,
+        0,
+        '$0.00',
+        new AppActorSubscriptionPeriod(7, AppActorSubscriptionPeriodUnit.Day),
+        1
+      )
+    );
+    expect(iosTrialPkg.introductoryOffer?.isFreeTrial).toBe(true);
+    expect(iosTrialPkg.promotionalOffers).toHaveLength(2);
+    expect(iosTrialPkg.promotionalOffers[0]).toEqual(
+      new AppActorSubscriptionOffer(
+        'summer_50',
+        AppActorSubscriptionOfferType.Promotional,
+        AppActorOfferPaymentMode.PayAsYouGo,
+        4.99,
+        '$4.99',
+        new AppActorSubscriptionPeriod(1, AppActorSubscriptionPeriodUnit.Month),
+        3
+      )
+    );
+    expect(iosTrialPkg.promotionalOffers[1]).toEqual(
+      new AppActorSubscriptionOffer(
+        'comeback_2026',
+        AppActorSubscriptionOfferType.WinBack,
+        AppActorOfferPaymentMode.PayUpFront,
+        29.99,
+        '$29.99',
+        new AppActorSubscriptionPeriod(6, AppActorSubscriptionPeriodUnit.Month),
+        1
+      )
+    );
+    expect(iosTrialPkg.pricingPhases).toEqual([]);
+
+    // Ineligible user does not have an eligible free trial on iOS
+    const iosIneligiblePkg = AppActorPackage.fromJson({
+      id: 'pkg_ios_annual',
+      package_type: 'annual',
+      product_id: 'com.app.pro.annual',
+      subscription_period: { value: 1, unit: 'year' },
+      introductory_offer: {
+        type: 'introductory',
+        payment_mode: 'freeTrial',
+        price: 0,
+        localized_price_string: '$0.00',
+        period: { value: 7, unit: 'day' },
+        period_count: 1,
+      },
+      is_eligible_for_intro_offer: false,
+    });
+    expect(iosIneligiblePkg.isEligibleForIntroOffer).toBe(false);
+    expect(iosIneligiblePkg.hasFreeTrial).toBe(false);
+
+    // Discounted paid intro offer is not a free trial
+    const iosPaidIntroPkg = AppActorPackage.fromJson({
+      id: 'pkg_ios_intro_discount',
+      package_type: 'monthly',
+      product_id: 'com.app.pro.monthly',
+      introductory_offer: {
+        type: 'introductory',
+        payment_mode: 'payAsYouGo',
+        price: 1.99,
+        localized_price_string: '$1.99',
+        period: { value: 1, unit: 'month' },
+        period_count: 3,
+      },
+      is_eligible_for_intro_offer: true,
+    });
+    expect(iosPaidIntroPkg.hasFreeTrial).toBe(false);
+
+    // Legacy package JSON without new metadata keeps safe defaults
+    const barePkg = AppActorPackage.fromJson({
+      id: 'pkg_bare',
+      package_type: 'lifetime',
+      product_id: 'com.app.lifetime',
+    });
+    expect(barePkg.subscriptionGroupId).toBeNull();
+    expect(barePkg.subscriptionPeriod).toBeNull();
+    expect(barePkg.introductoryOffer).toBeNull();
+    expect(barePkg.isEligibleForIntroOffer).toBe(false);
+    expect(barePkg.promotionalOffers).toEqual([]);
+    expect(barePkg.pricingPhases).toEqual([]);
+    expect(barePkg.hasFreeTrial).toBe(false);
+  });
+
+  it('deserializes Android AppActorPackage pricing phases and introductory offer', () => {
+    const androidTrialPkg = AppActorPackage.fromJson({
+      id: 'pkg_trial_monthly',
+      package_type: 'monthly',
+      product_id: 'com.appactor.pro.monthly',
+      product_type: 'subscription',
+      store: 'play_store',
+      base_plan_id: 'monthly001',
+      offer_id: 'trial7d',
+      localized_price_string: '$9.99',
+      price: 9.99,
+      currency_code: 'USD',
+      subscription_period: { value: 1, unit: 'month' },
+      introductory_offer: {
+        id: 'trial7d',
+        type: 'introductory',
+        payment_mode: 'freeTrial',
+        price: 0.0,
+        localized_price_string: '$0.00',
+        period: { value: 7, unit: 'day' },
+        period_count: 1,
+      },
+      is_eligible_for_intro_offer: true,
+      promotional_offers: [],
+      pricing_phases: [
+        {
+          billing_period: 'P7D',
+          formatted_price: '$0.00',
+          price_amount_micros: 0,
+          currency_code: 'USD',
+          billing_cycle_count: 1,
+          recurrence_mode: 'finite_recurring',
+          period: { value: 7, unit: 'day' },
+          is_free_trial: true,
+          payment_mode: 'free_trial',
+        },
+        {
+          billing_period: 'P1M',
+          formatted_price: '$9.99',
+          price_amount_micros: 9990000,
+          currency_code: 'USD',
+          billing_cycle_count: null,
+          recurrence_mode: 'infinite_recurring',
+          period: { value: 1, unit: 'month' },
+          is_free_trial: false,
+          payment_mode: null,
+        },
+      ],
+    });
+
+    expect(androidTrialPkg.subscriptionGroupId).toBeNull();
+    expect(androidTrialPkg.subscriptionPeriod).toEqual(
+      new AppActorSubscriptionPeriod(1, AppActorSubscriptionPeriodUnit.Month)
+    );
+    expect(androidTrialPkg.isEligibleForIntroOffer).toBe(true);
+    expect(androidTrialPkg.hasFreeTrial).toBe(true);
+    expect(androidTrialPkg.introductoryOffer?.id).toBe('trial7d');
+    expect(androidTrialPkg.introductoryOffer?.paymentMode).toBe(
+      AppActorOfferPaymentMode.FreeTrial
+    );
+    expect(androidTrialPkg.pricingPhases).toHaveLength(2);
+    expect(androidTrialPkg.pricingPhases[0]).toEqual(
+      new AppActorPricingPhase(
+        'P7D',
+        '$0.00',
+        0,
+        'USD',
+        1,
+        AppActorRecurrenceMode.FiniteRecurring,
+        new AppActorSubscriptionPeriod(7, AppActorSubscriptionPeriodUnit.Day),
+        true,
+        AppActorOfferPaymentMode.FreeTrial
+      )
+    );
+    expect(androidTrialPkg.pricingPhases[1]).toEqual(
+      new AppActorPricingPhase(
+        'P1M',
+        '$9.99',
+        9990000,
+        'USD',
+        null,
+        AppActorRecurrenceMode.InfiniteRecurring,
+        new AppActorSubscriptionPeriod(1, AppActorSubscriptionPeriodUnit.Month),
+        false,
+        null
+      )
+    );
+
+    // Discounted recurring + single payment Android phases normalize paymentMode without free trial
+    const androidDiscountPkg = AppActorPackage.fromJson({
+      id: 'pkg_discount',
+      package_type: 'monthly',
+      product_id: 'com.appactor.pro.monthly',
+      store: 'play_store',
+      is_eligible_for_intro_offer: true,
+      pricing_phases: [
+        {
+          billing_period: 'P1M',
+          formatted_price: '$2.99',
+          price_amount_micros: 2990000,
+          currency_code: 'USD',
+          billing_cycle_count: 3,
+          recurrence_mode: 'finite_recurring',
+          period: { value: 1, unit: 'month' },
+          is_free_trial: false,
+          payment_mode: 'discounted_recurring',
+        },
+        {
+          billing_period: 'P1Y',
+          formatted_price: '$19.99',
+          price_amount_micros: 19990000,
+          currency_code: 'USD',
+          billing_cycle_count: 1,
+          recurrence_mode: 'non_recurring',
+          period: { value: 1, unit: 'year' },
+          is_free_trial: false,
+          payment_mode: 'single_payment',
+        },
+      ],
+    });
+    expect(androidDiscountPkg.hasFreeTrial).toBe(false);
+    expect(androidDiscountPkg.pricingPhases[0]?.paymentMode).toBe(
+      AppActorOfferPaymentMode.PayAsYouGo
+    );
+    expect(androidDiscountPkg.pricingPhases[1]?.paymentMode).toBe(
+      AppActorOfferPaymentMode.PayUpFront
+    );
+    expect(androidDiscountPkg.pricingPhases[1]?.recurrenceMode).toBe(
+      AppActorRecurrenceMode.NonRecurring
+    );
+
+    // Pricing phase with free trial alone makes hasFreeTrial true
+    const phaseOnlyTrial = AppActorPackage.fromJson({
+      id: 'pkg_phase_trial',
+      package_type: 'monthly',
+      product_id: 'com.appactor.pro.monthly',
+      pricing_phases: [
+        {
+          billing_period: 'P3D',
+          formatted_price: '$0.00',
+          price_amount_micros: 0,
+          is_free_trial: true,
+          payment_mode: 'free_trial',
+        },
+      ],
+    });
+    expect(phaseOnlyTrial.hasFreeTrial).toBe(true);
+
+    // Value equality across new models
+    expect(
+      new AppActorSubscriptionPeriod(
+        1,
+        AppActorSubscriptionPeriodUnit.Month
+      ).equals(
+        new AppActorSubscriptionPeriod(1, AppActorSubscriptionPeriodUnit.Month)
+      )
+    ).toBe(true);
+    expect(
+      androidTrialPkg.introductoryOffer?.equals(
+        AppActorSubscriptionOffer.fromJson({
+          id: 'trial7d',
+          type: 'introductory',
+          payment_mode: 'free_trial',
+          price: 0,
+          localized_price_string: '$0.00',
+          period: { value: 7, unit: 'day' },
+          period_count: 1,
+        })
+      )
+    ).toBe(true);
+    expect(
+      androidTrialPkg.pricingPhases[0]?.equals(
+        AppActorPricingPhase.fromJson({
+          billing_period: 'P7D',
+          formatted_price: '$0.00',
+          price_amount_micros: 0,
+          currency_code: 'USD',
+          billing_cycle_count: 1,
+          recurrence_mode: 'finite_recurring',
+          period: { value: 7, unit: 'day' },
+          is_free_trial: true,
+          payment_mode: 'free_trial',
+        })
+      )
+    ).toBe(true);
+
+    // Malformed nested package offer fields throw
+    expect(() =>
+      AppActorPackage.fromJson({
+        id: 'bad',
+        product_id: 'com.app.bad',
+        subscription_period: 'P1M',
+      })
+    ).toThrow('subscription_period must be an object.');
+    expect(() =>
+      AppActorPackage.fromJson({
+        id: 'bad',
+        product_id: 'com.app.bad',
+        introductory_offer: 'free',
+      })
+    ).toThrow('introductory_offer must be an object.');
+    expect(() =>
+      AppActorPackage.fromJson({
+        id: 'bad',
+        product_id: 'com.app.bad',
+        is_eligible_for_intro_offer: 'yes',
+      })
+    ).toThrow('is_eligible_for_intro_offer must be a boolean.');
+    expect(() =>
+      AppActorPackage.fromJson({
+        id: 'bad',
+        product_id: 'com.app.bad',
+        promotional_offers: 'none',
+      })
+    ).toThrow('promotional_offers must be an array.');
+    expect(() =>
+      AppActorPackage.fromJson({
+        id: 'bad',
+        product_id: 'com.app.bad',
+        pricing_phases: {},
+      })
+    ).toThrow('pricing_phases must be an array.');
+  });
+
+  it('parses experiment target, holdout, exposure fields and routes new experiment methods', async () => {
+    const offeringAssignmentJson = {
+      experiment_id: 'exp_1',
+      experiment_key: 'paywall_v2',
+      variant_id: 'var_b',
+      variant_key: 'annual_first',
+      payload: { headline: 'Save 50%' },
+      value_type: 'json',
+      assigned_at: '2026-12-08T12:00:00.000Z',
+      target: {
+        type: 'offering',
+        offering_id: 'off_annual_first',
+      },
+      is_holdout: false,
+      exposure_mode: 'manual',
+      should_report_exposure: true,
+    };
+    const screenTarget = AppActorExperimentTarget.fromJson({
+      type: 'screen',
+      screen_revision_id: 'rev_42',
+    });
+    const remoteConfigTarget = AppActorExperimentTarget.fromJson({
+      type: 'remote_config',
+      remote_config_value_id: 'rc_val_7',
+    });
+
+    expect(screenTarget.isScreen).toBe(true);
+    expect(screenTarget.screenRevisionId).toBe('rev_42');
+    expect(screenTarget.offeringId).toBeNull();
+    expect(screenTarget.remoteConfigValueId).toBeNull();
+    expect(remoteConfigTarget.isRemoteConfig).toBe(true);
+    expect(remoteConfigTarget.remoteConfigValueId).toBe('rc_val_7');
+    expect(
+      screenTarget.equals(
+        new AppActorExperimentTarget('screen', null, 'rev_42', null)
+      )
+    ).toBe(true);
+
+    mockExecute
+      .mockResolvedValueOnce(success(offeringAssignmentJson))
+      .mockResolvedValueOnce(success(null))
+      .mockResolvedValueOnce(
+        success({
+          ...offeringAssignmentJson,
+          experiment_key: 'holdout_exp',
+          is_holdout: true,
+          exposure_mode: 'auto',
+          should_report_exposure: false,
+        })
+      )
+      .mockResolvedValueOnce(success(null))
+      .mockResolvedValueOnce(success(true))
+      .mockResolvedValueOnce(success(true));
+
+    // getCachedExperimentAssignment hit
+    const cachedAssignment =
+      await AppActor.instance.getCachedExperimentAssignment('paywall_v2');
+    expect(cachedAssignment).not.toBeNull();
+    expect(cachedAssignment?.target).toEqual(
+      new AppActorExperimentTarget('offering', 'off_annual_first', null, null)
+    );
+    expect(cachedAssignment?.target?.isOffering).toBe(true);
+    expect(cachedAssignment?.isHoldout).toBe(false);
+    expect(cachedAssignment?.exposureMode).toBe('manual');
+    expect(cachedAssignment?.shouldReportExposure).toBe(true);
+
+    // getCachedExperimentAssignment miss
+    const missingCached =
+      await AppActor.instance.getCachedExperimentAssignment('missing_exp');
+    expect(missingCached).toBeNull();
+
+    // getCachedExperiment hit
+    const cachedExp =
+      await AppActor.instance.getCachedExperiment('holdout_exp');
+    expect(cachedExp).toBeInstanceOf(AppActorExperiment);
+    expect(cachedExp.isEnrolled).toBe(true);
+    expect(cachedExp.variantKey).toBe('annual_first');
+    expect(cachedExp.target?.offeringId).toBe('off_annual_first');
+    expect(cachedExp.isHoldout).toBe(true);
+    expect(cachedExp.exposureMode).toBe('auto');
+    expect(cachedExp.shouldReportExposure).toBe(false);
+
+    // getCachedExperiment miss -> safe defaults
+    const unenrolledExp =
+      await AppActor.instance.getCachedExperiment('unenrolled_exp');
+    expect(unenrolledExp.isEnrolled).toBe(false);
+    expect(unenrolledExp.variantKey).toBeNull();
+    expect(unenrolledExp.target).toBeNull();
+    expect(unenrolledExp.isHoldout).toBe(false);
+    expect(unenrolledExp.exposureMode).toBeNull();
+    expect(unenrolledExp.shouldReportExposure).toBe(false);
+
+    // refreshExperiments & logExperimentExposure
+    await AppActor.instance.refreshExperiments();
+    await AppActor.instance.logExperimentExposure('paywall_v2');
+
+    expect(mockExecute.mock.calls).toEqual([
+      [
+        'get_cached_experiment_assignment',
+        JSON.stringify({ experiment_key: 'paywall_v2' }),
+      ],
+      [
+        'get_cached_experiment_assignment',
+        JSON.stringify({ experiment_key: 'missing_exp' }),
+      ],
+      [
+        'get_cached_experiment_assignment',
+        JSON.stringify({ experiment_key: 'holdout_exp' }),
+      ],
+      [
+        'get_cached_experiment_assignment',
+        JSON.stringify({ experiment_key: 'unenrolled_exp' }),
+      ],
+      ['refresh_experiments', JSON.stringify({})],
+      [
+        'log_experiment_exposure',
+        JSON.stringify({ experiment_key: 'paywall_v2' }),
+      ],
+    ]);
+
+    expect(() =>
+      AppActorExperimentAssignment.fromJson({
+        experiment_id: 'exp_bad',
+        experiment_key: 'bad',
+        target: 'not_an_object',
+      })
+    ).toThrow('target must be an object.');
   });
 });

@@ -50,6 +50,8 @@ AppActor.instance.enableSearchAdsTracking(
   new AppActorAsaOptions(true, false, true)
 );
 
+// Non-blocking: configures local state immediately and syncs with the
+// backend in the background without stalling app launch.
 await AppActor.instance.configure('pk_YOUR_PUBLIC_API_KEY', {
   appUserId: 'user_123',
   options: new AppActorOptions(AppActorLogLevel.Debug),
@@ -58,29 +60,63 @@ await AppActor.instance.configure('pk_YOUR_PUBLIC_API_KEY', {
 await AppActor.instance.enableInstallReferrer();
 
 const offerings = await AppActor.instance.getOfferings();
-const result = await AppActor.instance.purchasePackage(
-  offerings.current!.monthly!,
-  { placement: 'onboarding_paywall' }
-);
+const monthly = offerings.current!.monthly!;
+const result = await AppActor.instance.purchasePackage(monthly, {
+  placement: 'onboarding_paywall',
+});
 
-const customerInfo = result.customerInfo ?? (await AppActor.instance.getCustomerInfo());
-const isPremium = customerInfo.hasActiveEntitlement('premium');
+if (result.isPurchased) {
+  const isPremium = result.customerInfo?.hasActiveEntitlement('premium') ?? false;
+} else if (result.isQueued) {
+  // Store purchase succeeded, but backend receipt verification is queued for retry.
+  // Provisional entitlements (when available) are in result.customerInfo; final
+  // server confirmation arrives via onCustomerInfoUpdated / onReceiptPipelineEvent.
+} else if (result.isPending) {
+  // Awaiting external approval (e.g. Ask to Buy or slow Play payment).
+} else if (result.isCancelled) {
+  // User dismissed the payment sheet.
+}
 ```
 
 ## Offerings & Experiments
 
 ```ts
-// All offerings, or one by its offering key (the dashboard "lookup key")
+// All offerings — `offerings.all` is keyed by `offeringKey` (the dashboard
+// "lookup key", falling back to backend `id` when unset).
 const offerings = await AppActor.instance.getOfferings();
 offerings.current;                          // the current offering
+offerings.all['onboarding'];                // O(1) lookup by offeringKey
 offerings.allOfferings;                     // AppActorOffering[], current first
+offerings.offering('onboarding');           // checks all[keyOrId], falls back to id / offeringKey
 offerings.getOffering('onboarding');        // by offeringKey
 const onboarding = await AppActor.instance.getOffering('onboarding'); // fetch + lookup in one call
+
+// Package subscription period, introductory/promotional offers, and Play pricing phases
+const annual = offerings.current?.annual;
+if (annual?.hasFreeTrial) {
+  const intro = annual.introductoryOffer;   // AppActorSubscriptionOffer (iOS & Android)
+  console.log(intro?.period.value, intro?.period.unit, intro?.localizedPriceString);
+}
+annual?.subscriptionPeriod;                 // AppActorSubscriptionPeriod | null
+annual?.isEligibleForIntroOffer;            // boolean (iOS StoreKit 2 & Google Play)
+annual?.promotionalOffers;                  // readonly AppActorSubscriptionOffer[] (iOS)
+annual?.pricingPhases;                      // readonly AppActorPricingPhase[] (Android)
 
 // Experiments — never null, so no null-checks
 const paywall = await AppActor.instance.getExperiment('paywall_test');
 if (paywall.isVariant('annual_first')) showAnnualFirst();
 paywall.variantKey;                         // 'control', 'annual_first', … or null when not enrolled
+paywall.target;                             // AppActorExperimentTarget | null
+paywall.isHoldout;                          // boolean
+
+// Manual exposure reporting when configured on the experiment
+if (paywall.shouldReportExposure) {
+  await AppActor.instance.logExperimentExposure('paywall_test');
+}
+
+// Non-network cached read & explicit background refresh
+const cachedPaywall = await AppActor.instance.getCachedExperiment('paywall_test');
+await AppActor.instance.refreshExperiments();
 
 const showOnboarding = (await AppActor.instance.getExperiment('has_onboard')).boolValue(true);
 const title = (await AppActor.instance.getExperiment('onboarding_flow')).get('title') ?? 'Welcome';
@@ -103,7 +139,7 @@ The React Native SDK exposes the same major surfaces as Flutter:
 - Attribution and integrations:
   `setIntegrationIdentifier()`, `setCustomIntegrationIdentifier()`, `updateAttribution()`, `setMediaSource()`, `setCampaign()`, `setAdGroup()`, `setAd()`, `setKeyword()`, `setCreative()`
 - Remote config and experiments:
-  `getRemoteConfigs()`, `getExperiment()`, `getExperimentAssignment()`, `getRemoteConfig()`, `getRemoteConfigBool()`, `getRemoteConfigString()`, `getRemoteConfigNumber()`, `getRemoteConfigInt()`
+  `getRemoteConfigs()`, `getExperiment()`, `getExperimentAssignment()`, `getCachedExperiment()`, `getCachedExperimentAssignment()`, `refreshExperiments()`, `logExperimentExposure()`, `getRemoteConfig()`, `getRemoteConfigBool()`, `getRemoteConfigString()`, `getRemoteConfigNumber()`, `getRemoteConfigInt()`
 - iOS-only helpers:
   `presentOfferCodeRedeemSheet()`, `getAsaDiagnostics()`, `getPendingAsaPurchaseEventCount()`, `getAsaFirstInstallOnDevice()`, `getAsaFirstInstallOnAccount()`, `purchaseFromIntent()`
 - Diagnostics events:
@@ -216,8 +252,10 @@ Intents that arrive while no `onPurchaseIntent` listener exists, for example dur
 
 ## Platform Notes
 
+- `configure()` is non-blocking: it initializes local SDK state immediately and performs initial backend sync asynchronously so app startup is never blocked on the network.
 - Call `enableSearchAdsTracking()` before `configure()` if you use Apple Search Ads attribution.
 - Call `enableInstallReferrer()` after `configure()` on Android if you want Google Play Install Referrer collection.
+- `purchasePackage()` returns `AppActorPurchaseStatus.Queued` (`result.isQueued`) when the store transaction succeeded locally while backend receipt submission was queued for retry; `result.purchaseInfo?.quantity` reflects the purchased quantity (default `1`).
 - `getAppUserId()` returns `null` before configure, and `getIsAnonymous()` returns `true`.
 - iOS-only APIs throw on non-iOS platforms.
 - `getStorefront()` returns `null` on iOS and only queries the native store on Android, matching the current Flutter contract.
