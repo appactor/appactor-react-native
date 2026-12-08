@@ -3092,7 +3092,7 @@ describe('AppActor React Native', () => {
     ).toThrow('pricing_phases must be an array.');
   });
 
-  it('parses experiment target, holdout, exposure fields and routes new experiment methods', async () => {
+  it('parses experiment target, holdout, and exposure fields through getExperimentAssignment and getExperiment', async () => {
     const offeringAssignmentJson = {
       experiment_id: 'exp_1',
       experiment_key: 'paywall_v2',
@@ -3142,41 +3142,38 @@ describe('AppActor React Native', () => {
           should_report_exposure: false,
         })
       )
-      .mockResolvedValueOnce(success(null))
-      .mockResolvedValueOnce(success(true))
-      .mockResolvedValueOnce(success(true));
+      .mockResolvedValueOnce(success(null));
 
-    // getCachedExperimentAssignment hit
-    const cachedAssignment =
-      await AppActor.instance.getCachedExperimentAssignment('paywall_v2');
-    expect(cachedAssignment).not.toBeNull();
-    expect(cachedAssignment?.target).toEqual(
+    // getExperimentAssignment hit
+    const assignment =
+      await AppActor.instance.getExperimentAssignment('paywall_v2');
+    expect(assignment).not.toBeNull();
+    expect(assignment?.target).toEqual(
       new AppActorExperimentTarget('offering', 'off_annual_first', null, null)
     );
-    expect(cachedAssignment?.target?.isOffering).toBe(true);
-    expect(cachedAssignment?.isHoldout).toBe(false);
-    expect(cachedAssignment?.exposureMode).toBe('manual');
-    expect(cachedAssignment?.shouldReportExposure).toBe(true);
+    expect(assignment?.target?.isOffering).toBe(true);
+    expect(assignment?.isHoldout).toBe(false);
+    expect(assignment?.exposureMode).toBe('manual');
+    expect(assignment?.shouldReportExposure).toBe(true);
 
-    // getCachedExperimentAssignment miss
-    const missingCached =
-      await AppActor.instance.getCachedExperimentAssignment('missing_exp');
-    expect(missingCached).toBeNull();
+    // getExperimentAssignment miss
+    const missing =
+      await AppActor.instance.getExperimentAssignment('missing_exp');
+    expect(missing).toBeNull();
 
-    // getCachedExperiment hit
-    const cachedExp =
-      await AppActor.instance.getCachedExperiment('holdout_exp');
-    expect(cachedExp).toBeInstanceOf(AppActorExperiment);
-    expect(cachedExp.isEnrolled).toBe(true);
-    expect(cachedExp.variantKey).toBe('annual_first');
-    expect(cachedExp.target?.offeringId).toBe('off_annual_first');
-    expect(cachedExp.isHoldout).toBe(true);
-    expect(cachedExp.exposureMode).toBe('auto');
-    expect(cachedExp.shouldReportExposure).toBe(false);
+    // getExperiment hit
+    const enrolledExp = await AppActor.instance.getExperiment('holdout_exp');
+    expect(enrolledExp).toBeInstanceOf(AppActorExperiment);
+    expect(enrolledExp.isEnrolled).toBe(true);
+    expect(enrolledExp.variantKey).toBe('annual_first');
+    expect(enrolledExp.target?.offeringId).toBe('off_annual_first');
+    expect(enrolledExp.isHoldout).toBe(true);
+    expect(enrolledExp.exposureMode).toBe('auto');
+    expect(enrolledExp.shouldReportExposure).toBe(false);
 
-    // getCachedExperiment miss -> safe defaults
+    // getExperiment miss -> safe defaults
     const unenrolledExp =
-      await AppActor.instance.getCachedExperiment('unenrolled_exp');
+      await AppActor.instance.getExperiment('unenrolled_exp');
     expect(unenrolledExp.isEnrolled).toBe(false);
     expect(unenrolledExp.variantKey).toBeNull();
     expect(unenrolledExp.target).toBeNull();
@@ -3184,31 +3181,22 @@ describe('AppActor React Native', () => {
     expect(unenrolledExp.exposureMode).toBeNull();
     expect(unenrolledExp.shouldReportExposure).toBe(false);
 
-    // refreshExperiments & logExperimentExposure
-    await AppActor.instance.refreshExperiments();
-    await AppActor.instance.logExperimentExposure('paywall_v2');
-
     expect(mockExecute.mock.calls).toEqual([
       [
-        'get_cached_experiment_assignment',
+        'get_experiment_assignment',
         JSON.stringify({ experiment_key: 'paywall_v2' }),
       ],
       [
-        'get_cached_experiment_assignment',
+        'get_experiment_assignment',
         JSON.stringify({ experiment_key: 'missing_exp' }),
       ],
       [
-        'get_cached_experiment_assignment',
+        'get_experiment_assignment',
         JSON.stringify({ experiment_key: 'holdout_exp' }),
       ],
       [
-        'get_cached_experiment_assignment',
+        'get_experiment_assignment',
         JSON.stringify({ experiment_key: 'unenrolled_exp' }),
-      ],
-      ['refresh_experiments', JSON.stringify({})],
-      [
-        'log_experiment_exposure',
-        JSON.stringify({ experiment_key: 'paywall_v2' }),
       ],
     ]);
 

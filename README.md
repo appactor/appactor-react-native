@@ -102,21 +102,12 @@ annual?.isEligibleForIntroOffer;            // boolean (iOS StoreKit 2 & Google 
 annual?.promotionalOffers;                  // readonly AppActorSubscriptionOffer[] (iOS)
 annual?.pricingPhases;                      // readonly AppActorPricingPhase[] (Android)
 
-// Experiments — never null, so no null-checks
+// Experiments — never null, so no null-checks (cache-first with automatic exposure reporting)
 const paywall = await AppActor.instance.getExperiment('paywall_test');
 if (paywall.isVariant('annual_first')) showAnnualFirst();
 paywall.variantKey;                         // 'control', 'annual_first', … or null when not enrolled
 paywall.target;                             // AppActorExperimentTarget | null
 paywall.isHoldout;                          // boolean
-
-// Manual exposure reporting when configured on the experiment
-if (paywall.shouldReportExposure) {
-  await AppActor.instance.logExperimentExposure('paywall_test');
-}
-
-// Non-network cached read & explicit background refresh
-const cachedPaywall = await AppActor.instance.getCachedExperiment('paywall_test');
-await AppActor.instance.refreshExperiments();
 
 const showOnboarding = (await AppActor.instance.getExperiment('has_onboard')).boolValue(true);
 const title = (await AppActor.instance.getExperiment('onboarding_flow')).get('title') ?? 'Welcome';
@@ -139,7 +130,7 @@ The React Native SDK exposes the same major surfaces as Flutter:
 - Attribution and integrations:
   `setIntegrationIdentifier()`, `setCustomIntegrationIdentifier()`, `updateAttribution()`, `setMediaSource()`, `setCampaign()`, `setAdGroup()`, `setAd()`, `setKeyword()`, `setCreative()`
 - Remote config and experiments:
-  `getRemoteConfigs()`, `getExperiment()`, `getExperimentAssignment()`, `getCachedExperiment()`, `getCachedExperimentAssignment()`, `refreshExperiments()`, `logExperimentExposure()`, `getRemoteConfig()`, `getRemoteConfigBool()`, `getRemoteConfigString()`, `getRemoteConfigNumber()`, `getRemoteConfigInt()`
+  `getRemoteConfigs()`, `getExperiment()`, `getExperimentAssignment()`, `getRemoteConfig()`, `getRemoteConfigBool()`, `getRemoteConfigString()`, `getRemoteConfigNumber()`, `getRemoteConfigInt()`
 - iOS-only helpers:
   `presentOfferCodeRedeemSheet()`, `getAsaDiagnostics()`, `getPendingAsaPurchaseEventCount()`, `getAsaFirstInstallOnDevice()`, `getAsaFirstInstallOnAccount()`, `purchaseFromIntent()`
 - Diagnostics events:

@@ -34,9 +34,6 @@ const METHOD_NAMES = {
   activeEntitlementKeysOffline: 'active_entitlement_keys_offline',
   getRemoteConfigs: 'get_remote_configs',
   getExperimentAssignment: 'get_experiment_assignment',
-  getCachedExperimentAssignment: 'get_cached_experiment_assignment',
-  refreshExperiments: 'refresh_experiments',
-  logExperimentExposure: 'log_experiment_exposure',
   setLogLevel: 'set_log_level',
   enableAppleSearchAdsTracking: 'enable_apple_search_ads_tracking',
   presentOfferCodeRedeemSheet: 'present_offer_code_redeem_sheet',
@@ -2040,7 +2037,7 @@ export class AppActorExperimentAssignment {
 /**
  * A user's standing in one experiment — always returned, also when the user is
  * not in it, so callers never null-check. Use `AppActor.instance.getExperiment`
- * or `AppActor.instance.getCachedExperiment` to get one.
+ * to get one (examples there).
  */
 export class AppActorExperiment {
   constructor(
@@ -2080,7 +2077,7 @@ export class AppActorExperiment {
     return this.assignment?.exposureMode ?? null;
   }
 
-  /** `true` when the app should report exposure via `logExperimentExposure(experimentKey)`. */
+  /** `true` when explicit exposure reporting applies to this assignment. */
   get shouldReportExposure(): boolean {
     return this.assignment?.shouldReportExposure ?? false;
   }
@@ -3611,52 +3608,6 @@ export class AppActor {
       experimentKey,
       await this.getExperimentAssignment(experimentKey)
     );
-  }
-
-  /**
-   * Returns the cached assignment for `experimentKey` without making a network
-   * call, or `null` when not cached or not enrolled.
-   */
-  async getCachedExperimentAssignment(
-    experimentKey: string
-  ): Promise<AppActorExperimentAssignment | null> {
-    const response = await execute(METHOD_NAMES.getCachedExperimentAssignment, {
-      experiment_key: experimentKey,
-    });
-    if (response.experiment_key == null) {
-      return null;
-    }
-    return AppActorExperimentAssignment.fromJson(response);
-  }
-
-  /**
-   * Returns the user's cached standing in an experiment without making a
-   * network call. Never returns `null` — check `isEnrolled` or read typed
-   * defaults directly.
-   */
-  async getCachedExperiment(experimentKey: string): Promise<AppActorExperiment> {
-    return new AppActorExperiment(
-      experimentKey,
-      await this.getCachedExperimentAssignment(experimentKey)
-    );
-  }
-
-  /**
-   * Refreshes experiment assignments from the AppActor backend.
-   */
-  async refreshExperiments(): Promise<void> {
-    await execute(METHOD_NAMES.refreshExperiments);
-  }
-
-  /**
-   * Logs an experiment exposure event for `experimentKey`. Call this when a
-   * user actually sees a variant whose `shouldReportExposure` is `true`
-   * (manual exposure mode).
-   */
-  async logExperimentExposure(experimentKey: string): Promise<void> {
-    await execute(METHOD_NAMES.logExperimentExposure, {
-      experiment_key: experimentKey,
-    });
   }
 
   async getRemoteConfig(key: string): Promise<AppActorRemoteConfigItem | null> {
