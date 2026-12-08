@@ -25,14 +25,26 @@ yarn add appactor-react-native
 
 ### iOS
 
-`AppActorPlugin 0.2.3` requires up-to-date CocoaPods specs. After installing JS dependencies, run:
+CocoaPods Trunk became read-only on December 2, 2026, so resolve `AppActor` and `AppActorPlugin` (`0.2.3`) directly from GitHub in your app's `ios/Podfile`:
+
+```ruby
+pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.2.3'
+pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.2.3'
+```
+
+After installing JS dependencies, install the pods:
 
 ```sh
 cd ios
-pod install --repo-update
+pod install
 ```
 
-For day-to-day app runs, `yarn ios` is usually enough after the first successful `--repo-update`.
+If you are upgrading an existing app from an older version, update the locked pods:
+
+```sh
+cd ios
+pod update AppActor AppActorPlugin AppactorReactNative
+```
 
 ## Quick Start
 

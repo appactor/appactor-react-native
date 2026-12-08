@@ -7,7 +7,7 @@ This app exercises the React Native AppActor wrapper against the real native iOS
 - Node `22.11+`
 - Yarn `4+`
 - Xcode `16.1+`
-- CocoaPods with an up-to-date specs repo
+- CocoaPods
 - Android Studio plus JDK `17` for Android builds
 
 ## Setup
@@ -26,11 +26,11 @@ const EXAMPLE_API_KEY = 'pk_YOUR_PUBLIC_API_KEY';
 
 ## Run iOS
 
-The first install should refresh CocoaPods specs so `AppActorPlugin 0.1.8` resolves correctly:
+[`example/ios/Podfile`](ios/Podfile) resolves `AppActor` and `AppActorPlugin` (`0.2.3`) directly from GitHub:
 
 ```sh
 cd example/ios
-pod install --repo-update
+pod install
 cd ..
 yarn ios
 ```
