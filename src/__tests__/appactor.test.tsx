@@ -3220,4 +3220,42 @@ describe('AppActor React Native', () => {
       })
     ).toThrow('target must be an object.');
   });
+
+  it('guards enum alias lookups and AppActorExperiment.get against prototype keys', () => {
+    for (const protoKey of ['toString', 'constructor', 'valueOf']) {
+      expect(appActorSubscriptionOfferTypeFromString(protoKey)).toBe(
+        AppActorSubscriptionOfferType.Unknown
+      );
+      expect(appActorOfferPaymentModeFromString(protoKey)).toBe(
+        AppActorOfferPaymentMode.Unknown
+      );
+      expect(appActorRecurrenceModeFromString(protoKey)).toBe(
+        AppActorRecurrenceMode.Unknown
+      );
+      expect(appActorSubscriptionPeriodUnitFromString(protoKey)).toBe(
+        AppActorSubscriptionPeriodUnit.Unknown
+      );
+      expect(appActorSubscriptionStatusFromString(protoKey)).toBe(
+        AppActorSubscriptionStatus.Unknown
+      );
+    }
+
+    const experiment = new AppActorExperiment(
+      'proto_test',
+      AppActorExperimentAssignment.fromJson({
+        experiment_id: 'exp_proto',
+        experiment_key: 'proto_test',
+        variant_id: 'var_1',
+        variant_key: 'A',
+        payload: { title: 'Hello' },
+        value_type: 'json',
+        assigned_at: '2026-12-08T12:00:00.000Z',
+      })
+    );
+
+    expect(experiment.get('title')).toBe('Hello');
+    expect(experiment.get('toString')).toBeUndefined();
+    expect(experiment.get('constructor')).toBeUndefined();
+    expect(experiment.get('valueOf')).toBeUndefined();
+  });
 });

@@ -1065,7 +1065,9 @@ function fromEnumValue<T extends string>(
   if (allowed.includes(value as T)) {
     return value as T;
   }
-  return aliases[value] ?? fallback;
+  return Object.prototype.hasOwnProperty.call(aliases, value)
+    ? aliases[value]!
+    : fallback;
 }
 
 function parseStore(value: unknown): AppActorStore {
@@ -2113,7 +2115,9 @@ export class AppActorExperiment {
   /** A key of a JSON payload: `experiment.get('title')`. */
   get(key: string): unknown {
     const payload = this.payload;
-    return isRecord(payload) ? payload[key] : undefined;
+    return isRecord(payload) && Object.prototype.hasOwnProperty.call(payload, key)
+      ? payload[key]
+      : undefined;
   }
 
   equals(other: unknown): boolean {
