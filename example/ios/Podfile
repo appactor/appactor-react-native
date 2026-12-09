@@ -17,8 +17,8 @@ end
 target 'AppactorReactNativeExample' do
   config = use_native_modules!
 
-  pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.2.4'
-  pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.2.4'
+  pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.0'
+  pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.0'
 
   use_react_native!(
     :path => config[:reactNativePath],
