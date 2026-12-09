@@ -49,7 +49,7 @@ yarn android
 - auto-bootstrap configure, reset, and full snapshot refresh
 - log in and log out
 - identity reads
-- attribution snapshot and nullable helper clear
+- attribution update via `updateAttribution()`
 - customer info refresh
 - offerings fetch
 - structured customer/offering/config/ASA summaries plus raw JSON inspection

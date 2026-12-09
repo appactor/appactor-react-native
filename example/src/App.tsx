@@ -267,9 +267,7 @@ export default function App() {
         },
       })
     );
-    await AppActor.instance.setMediaSource('react_native_example');
-    await AppActor.instance.setCampaign(null);
-    addLog('attribution updated and campaign helper cleared');
+    addLog('attribution updated');
   }
 
   async function fetchRemoteConfigs(): Promise<void> {
@@ -451,8 +449,7 @@ export default function App() {
             onPress={() => safely('Attribution', sendAttribution)}
           />
           <Text style={styles.empty}>
-            Sends a direct attribution snapshot, then demonstrates a nullable
-            campaign helper clear.
+            Sends a demo attribution update via updateAttribution().
           </Text>
         </Section>
 

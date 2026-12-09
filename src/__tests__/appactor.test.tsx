@@ -626,7 +626,7 @@ describe('AppActor React Native', () => {
     });
   });
 
-  it('routes attribution bridge calls with direct payloads and explicit clears', async () => {
+  it('routes attribution bridge calls through updateAttribution', async () => {
     mockExecute.mockResolvedValue(success(null));
 
     await AppActor.instance.updateAttribution(
@@ -639,10 +639,16 @@ describe('AppActor React Native', () => {
         },
       })
     );
-    await AppActor.instance.setMediaSource('facebook');
-    await AppActor.instance.setCampaign(null);
-    await AppActor.instance.setCreative('video_a');
+    await AppActor.instance.updateAttribution(
+      AppActorAttribution.customProvider('partner_network', {
+        adGroup: 'prospecting',
+        ad: 'video_a',
+        keyword: 'watch_faces',
+        creative: 'hero_cut',
+      })
+    );
 
+    expect(mockExecute).toHaveBeenCalledTimes(2);
     expect(mockExecute).toHaveBeenNthCalledWith(
       1,
       'update_attribution',
@@ -657,18 +663,14 @@ describe('AppActor React Native', () => {
     );
     expect(mockExecute).toHaveBeenNthCalledWith(
       2,
-      'set_media_source',
-      JSON.stringify({ value: 'facebook' })
-    );
-    expect(mockExecute).toHaveBeenNthCalledWith(
-      3,
-      'set_campaign',
-      JSON.stringify({ value: null })
-    );
-    expect(mockExecute).toHaveBeenNthCalledWith(
-      4,
-      'set_creative',
-      JSON.stringify({ value: 'video_a' })
+      'update_attribution',
+      JSON.stringify({
+        provider: 'partner_network',
+        keyword: 'watch_faces',
+        ad_group: 'prospecting',
+        ad: 'video_a',
+        creative: 'hero_cut',
+      })
     );
   });
 
@@ -803,9 +805,17 @@ describe('AppActor React Native', () => {
     expect(mockExecute).not.toHaveBeenCalled();
   });
 
-  it('can clear integration identifiers through the native bridge', async () => {
+  it('can set and clear integration identifiers through the native bridge', async () => {
     mockExecute.mockResolvedValue(success(null));
 
+    await AppActor.instance.setIntegrationIdentifier(
+      AppActorIntegrationIdentifier.AppsFlyerId,
+      'af-user-123'
+    );
+    await AppActor.instance.setCustomIntegrationIdentifier(
+      'kochava_device_id',
+      'device-123'
+    );
     await AppActor.instance.unsetIntegrationIdentifier(
       AppActorIntegrationIdentifier.AdjustId
     );
@@ -813,8 +823,25 @@ describe('AppActor React Native', () => {
       'kochava_device_id'
     );
 
+    expect(mockExecute).toHaveBeenCalledTimes(4);
     expect(mockExecute).toHaveBeenNthCalledWith(
       1,
+      'set_integration_identifier',
+      JSON.stringify({
+        type: 'appsflyer_id',
+        value: 'af-user-123',
+      })
+    );
+    expect(mockExecute).toHaveBeenNthCalledWith(
+      2,
+      'set_integration_identifier',
+      JSON.stringify({
+        type: 'kochava_device_id',
+        value: 'device-123',
+      })
+    );
+    expect(mockExecute).toHaveBeenNthCalledWith(
+      3,
       'set_integration_identifier',
       JSON.stringify({
         type: 'adjust_adid',
@@ -822,7 +849,7 @@ describe('AppActor React Native', () => {
       })
     );
     expect(mockExecute).toHaveBeenNthCalledWith(
-      2,
+      4,
       'set_integration_identifier',
       JSON.stringify({
         type: 'kochava_device_id',
@@ -2078,7 +2105,7 @@ describe('AppActor React Native', () => {
     ).toBe(true);
   });
 
-  it('matches Flutter validation for custom integration identifier types', async () => {
+  it('matches Flutter validation for custom integration identifier types and values', async () => {
     await expect(
       AppActor.instance.setCustomIntegrationIdentifier('appactor.foo', 'abc')
     ).rejects.toThrow(
@@ -2090,6 +2117,25 @@ describe('AppActor React Native', () => {
     ).rejects.toThrow(
       'Integration identifier type can contain at most 64 characters.'
     );
+
+    await expect(
+      AppActor.instance.setIntegrationIdentifier(
+        AppActorIntegrationIdentifier.BranchId,
+        '   '
+      )
+    ).rejects.toThrow(
+      'Integration identifier value must not be empty or padded with whitespace.'
+    );
+
+    await expect(
+      AppActor.instance.setIntegrationIdentifier(
+        AppActorIntegrationIdentifier.OneSignalPlayerId,
+        'x'.repeat(1025)
+      )
+    ).rejects.toThrow(
+      'Integration identifier value must be at most 1024 bytes.'
+    );
+    expect(mockExecute).not.toHaveBeenCalled();
   });
 
   it('blocks direct AppActor instantiation outside the singleton', () => {

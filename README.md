@@ -140,7 +140,7 @@ The React Native SDK exposes the same major surfaces as Flutter:
 - Customer data:
   `setAttributes()`, `setAttribute()`, `unsetAttribute()`, `setEmail()`, `setDisplayName()`, `setPhoneNumber()`, `setPushToken()`, `collectDeviceIdentifiers()`
 - Attribution and integrations:
-  `setIntegrationIdentifier()`, `setCustomIntegrationIdentifier()`, `updateAttribution()`, `setMediaSource()`, `setCampaign()`, `setAdGroup()`, `setAd()`, `setKeyword()`, `setCreative()`
+  `setIntegrationIdentifier()`, `unsetIntegrationIdentifier()`, `setCustomIntegrationIdentifier()`, `unsetCustomIntegrationIdentifier()`, `updateAttribution()`
 - Remote config and experiments:
   `getRemoteConfigs()`, `getExperiment()`, `getExperimentAssignment()`, `getRemoteConfig()`, `getRemoteConfigBool()`, `getRemoteConfigString()`, `getRemoteConfigNumber()`, `getRemoteConfigInt()`
 - iOS-only helpers:
@@ -169,6 +169,8 @@ Use `setAttribute()` and `setAttributes()` only for developer-defined custom key
 ```ts
 import {
   AppActor,
+  AppActorAttribution,
+  AppActorAttributionProvider,
   AppActorAttributeValue,
   AppActorIntegrationIdentifier,
 } from 'appactor-react-native';
@@ -192,8 +194,12 @@ await AppActor.instance.setIntegrationIdentifier(
   AppActorIntegrationIdentifier.AppsFlyerId,
   'af-user-123'
 );
-await AppActor.instance.setCampaign('spring_sale');
-await AppActor.instance.setCampaign(null);
+await AppActor.instance.updateAttribution(
+  new AppActorAttribution({
+    provider: AppActorAttributionProvider.Adjust,
+    campaign: 'spring_sale',
+  })
+);
 ```
 
 Important validation rules:
@@ -271,7 +277,7 @@ The repo includes a real example app in [`example/`](example) that exercises:
 - auto-bootstrap configure, reset, and full snapshot refresh
 - sdk version and identity reads
 - login and logout
-- attribution snapshot and nullable helper clear
+- attribution update via `updateAttribution()`
 - offerings and customer fetches
 - structured customer/offering/config/ASA summaries plus raw JSON inspection
 - restore, sync, quiet sync, and queue drain
