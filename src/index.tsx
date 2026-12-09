@@ -1,7 +1,7 @@
 import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import { fromByteArray } from 'base64-js';
 
-export const appActorReactNativeVersion = '0.2.5';
+export const appActorReactNativeVersion = '0.3.0';
 
 type JsonObject = Record<string, unknown>;
 type JsonMap<T> = Record<string, T>;
@@ -63,12 +63,6 @@ const METHOD_NAMES = {
   collectDeviceIdentifiers: 'collect_device_identifiers',
   setIntegrationIdentifier: 'set_integration_identifier',
   updateAttribution: 'update_attribution',
-  setMediaSource: 'set_media_source',
-  setCampaign: 'set_campaign',
-  setAdGroup: 'set_ad_group',
-  setAd: 'set_ad',
-  setKeyword: 'set_keyword',
-  setCreative: 'set_creative',
 } as const;
 
 const NATIVE_EVENT_NAME = 'appactor_event';
@@ -3502,72 +3496,9 @@ export class AppActor {
     });
   }
 
-  async setAppsflyerID(value: string): Promise<void> {
-    await this.setIntegrationIdentifier(
-      AppActorIntegrationIdentifier.AppsFlyerId,
-      value
-    );
-  }
-
-  async setAppsFlyerID(value: string): Promise<void> {
-    await this.setAppsflyerID(value);
-  }
-
-  async setAdjustID(value: string): Promise<void> {
-    await this.setIntegrationIdentifier(
-      AppActorIntegrationIdentifier.AdjustId,
-      value
-    );
-  }
-
-  async setBranchID(value: string): Promise<void> {
-    await this.setIntegrationIdentifier(
-      AppActorIntegrationIdentifier.BranchId,
-      value
-    );
-  }
-
-  async setFirebaseAppInstanceID(value: string): Promise<void> {
-    await this.setIntegrationIdentifier(
-      AppActorIntegrationIdentifier.FirebaseAppInstanceId,
-      value
-    );
-  }
-
-  async setOneSignalID(value: string): Promise<void> {
-    await this.setIntegrationIdentifier(
-      AppActorIntegrationIdentifier.OneSignalPlayerId,
-      value
-    );
-  }
-
   async updateAttribution(attribution: AppActorAttribution): Promise<void> {
     const payload = attribution.toJson();
     await execute(METHOD_NAMES.updateAttribution, payload);
-  }
-
-  async setMediaSource(value: string | null): Promise<void> {
-    await execute(METHOD_NAMES.setMediaSource, { value });
-  }
-
-  async setCampaign(value: string | null): Promise<void> {
-    await execute(METHOD_NAMES.setCampaign, { value });
-  }
-
-  async setAdGroup(value: string | null): Promise<void> {
-    await execute(METHOD_NAMES.setAdGroup, { value });
-  }
-
-  async setAd(value: string | null): Promise<void> {
-    await execute(METHOD_NAMES.setAd, { value });
-  }
-
-  async setKeyword(value: string | null): Promise<void> {
-    await execute(METHOD_NAMES.setKeyword, { value });
-  }
-
-  async setCreative(value: string | null): Promise<void> {
-    await execute(METHOD_NAMES.setCreative, { value });
   }
 
   async getRemoteConfigs(): Promise<AppActorRemoteConfigs> {

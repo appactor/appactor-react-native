@@ -91,22 +91,29 @@ Use integration identifier methods for external user or device IDs:
 ```ts
 import { AppActor, AppActorIntegrationIdentifier } from 'appactor-react-native';
 
-await AppActor.instance.setAdjustID('adjust-user-123');
+await AppActor.instance.setIntegrationIdentifier(
+  AppActorIntegrationIdentifier.AdjustId,
+  'adjust-user-123'
+);
 await AppActor.instance.setIntegrationIdentifier(
   AppActorIntegrationIdentifier.FirebaseAppInstanceId,
   'firebase-instance-id'
+);
+await AppActor.instance.unsetIntegrationIdentifier(
+  AppActorIntegrationIdentifier.AdjustId
 );
 await AppActor.instance.setCustomIntegrationIdentifier(
   'kochava_device_id',
   'device-123'
 );
+await AppActor.instance.unsetCustomIntegrationIdentifier('kochava_device_id');
 ```
 
 These values do not go through the custom-attribute backend path.
 
 ## Attribution
 
-Use attribution methods for campaign context:
+Use `updateAttribution()` for campaign context:
 
 ```ts
 import {
@@ -123,15 +130,9 @@ await AppActor.instance.updateAttribution(
     campaignName: 'spring_sale',
   })
 );
-
-await AppActor.instance.setMediaSource('facebook');
-await AppActor.instance.setCampaign('spring_sale');
-await AppActor.instance.setCampaign(null);
 ```
 
 Important behavior:
 
 - `updateAttribution()` is an omit-null partial update API.
-- Direct `updateAttribution()` is not the same thing as explicit clear.
-- Convenience helpers like `setCampaign(null)` are the explicit clear path for helper-managed fields.
 - Attribution metadata can also be supplied as iterable `[key, value]` entries, including `Map`.

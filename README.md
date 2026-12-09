@@ -8,8 +8,8 @@ This package mirrors the current AppActor Flutter SDK surface as closely as poss
 - iOS `16.0+`
 - Android `minSdk 26`
 - Native dependencies:
-  - iOS `AppActorPlugin 0.2.4`
-  - Android `com.appactor:appactor-plugin:2.4.5`
+  - iOS `AppActorPlugin 0.3.0`
+  - Android `com.appactor:appactor-plugin:3.0.0`
 
 ## Installation
 
@@ -25,11 +25,11 @@ yarn add appactor-react-native
 
 ### iOS
 
-CocoaPods Trunk became read-only on December 2, 2026, so resolve `AppActor` and `AppActorPlugin` (`0.2.4`) directly from GitHub in your app's `ios/Podfile`:
+CocoaPods Trunk became read-only on December 2, 2026, so resolve `AppActor` and `AppActorPlugin` (`0.3.0`) directly from GitHub in your app's `ios/Podfile`:
 
 ```ruby
-pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.2.4'
-pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.2.4'
+pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.0'
+pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.0'
 ```
 
 After installing JS dependencies, install the pods:
@@ -140,7 +140,7 @@ The React Native SDK exposes the same major surfaces as Flutter:
 - Customer data:
   `setAttributes()`, `setAttribute()`, `unsetAttribute()`, `setEmail()`, `setDisplayName()`, `setPhoneNumber()`, `setPushToken()`, `collectDeviceIdentifiers()`
 - Attribution and integrations:
-  `setIntegrationIdentifier()`, `setCustomIntegrationIdentifier()`, `updateAttribution()`, `setMediaSource()`, `setCampaign()`, `setAdGroup()`, `setAd()`, `setKeyword()`, `setCreative()`
+  `setIntegrationIdentifier()`, `unsetIntegrationIdentifier()`, `setCustomIntegrationIdentifier()`, `unsetCustomIntegrationIdentifier()`, `updateAttribution()`
 - Remote config and experiments:
   `getRemoteConfigs()`, `getExperiment()`, `getExperimentAssignment()`, `getRemoteConfig()`, `getRemoteConfigBool()`, `getRemoteConfigString()`, `getRemoteConfigNumber()`, `getRemoteConfigInt()`
 - iOS-only helpers:
@@ -169,6 +169,8 @@ Use `setAttribute()` and `setAttributes()` only for developer-defined custom key
 ```ts
 import {
   AppActor,
+  AppActorAttribution,
+  AppActorAttributionProvider,
   AppActorAttributeValue,
   AppActorIntegrationIdentifier,
 } from 'appactor-react-native';
@@ -192,8 +194,12 @@ await AppActor.instance.setIntegrationIdentifier(
   AppActorIntegrationIdentifier.AppsFlyerId,
   'af-user-123'
 );
-await AppActor.instance.setCampaign('spring_sale');
-await AppActor.instance.setCampaign(null);
+await AppActor.instance.updateAttribution(
+  new AppActorAttribution({
+    provider: AppActorAttributionProvider.Adjust,
+    campaign: 'spring_sale',
+  })
+);
 ```
 
 Important validation rules:
@@ -271,7 +277,7 @@ The repo includes a real example app in [`example/`](example) that exercises:
 - auto-bootstrap configure, reset, and full snapshot refresh
 - sdk version and identity reads
 - login and logout
-- attribution snapshot and nullable helper clear
+- attribution update via `updateAttribution()`
 - offerings and customer fetches
 - structured customer/offering/config/ASA summaries plus raw JSON inspection
 - restore, sync, quiet sync, and queue drain
