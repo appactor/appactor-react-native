@@ -26,7 +26,7 @@ const EXAMPLE_API_KEY = 'pk_YOUR_PUBLIC_API_KEY';
 
 ## Run iOS
 
-[`example/ios/Podfile`](ios/Podfile) resolves `AppActor` and `AppActorPlugin` (`0.3.0`) directly from GitHub:
+[`example/ios/Podfile`](ios/Podfile) resolves `AppActor` and `AppActorPlugin` (`0.3.1`) directly from GitHub:
 
 ```sh
 cd example/ios
