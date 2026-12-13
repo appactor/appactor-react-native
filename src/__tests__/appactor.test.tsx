@@ -238,7 +238,7 @@ describe('AppActor React Native', () => {
         api_key: 'pk_test_123',
         options: {
           log_level: 'debug',
-          platform_info: { flavor: 'react-native', version: '0.3.2' },
+          platform_info: { flavor: 'react-native', version: '0.3.3' },
         },
       })
     );
@@ -286,7 +286,7 @@ describe('AppActor React Native', () => {
       JSON.stringify({
         api_key: 'pk_android',
         options: {
-          platform_info: { flavor: 'react-native', version: '0.3.2' },
+          platform_info: { flavor: 'react-native', version: '0.3.3' },
         },
       })
     );
@@ -315,7 +315,7 @@ describe('AppActor React Native', () => {
         api_key: 'pk_test_123',
         app_user_id: '',
         options: {
-          platform_info: { flavor: 'react-native', version: '0.3.2' },
+          platform_info: { flavor: 'react-native', version: '0.3.3' },
         },
       })
     );
@@ -803,6 +803,99 @@ describe('AppActor React Native', () => {
       'Phone number must be valid.'
     );
     expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  it('round trips every wire key and sends it unchanged', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    const expected = [
+      'appsflyer_id', 'adjust_adid', 'branch_id', 'firebase_app_instance_id',
+      'amplitude_user_id', 'amplitude_device_id', 'mixpanel_distinct_id', 'fb_anon_id',
+      'onesignal_id', 'posthog_distinct_id', 'segment_anonymous_id', 'segment_user_id',
+      'braze_external_id', 'customer_io_id', 'clevertap_id', 'mparticle_id',
+      'iterable_user_id', 'statsig_user_id', 'onesignal_external_id', 'intercom_user_id',
+      'airship_channel_id', 'airship_named_user_id', 'singular_id', 'tenjin_id',
+      'airbridge_device_id', 'kochava_device_id', 'fbp', 'fbc',
+      'fb_login_id', 'ttclid', 'ttp', 'tiktok_external_id',
+      'gclid', 'gbraid', 'wbraid', 'sc_click_id',
+      'sc_cookie1', 'ga_client_id', 'idfa', 'idfv',
+      'gps_adid', 'app_set_id',
+    ];
+    expect(Object.values(AppActorIntegrationIdentifier)).toEqual(expected);
+    for (const [name, wire] of Object.entries(AppActorIntegrationIdentifier)) {
+      expect(appActorIntegrationIdentifierFromString(wire)).toBe(wire);
+      expect(appActorIntegrationIdentifierFromString(name[0]!.toLowerCase() + name.slice(1))).toBe(wire);
+      await AppActor.instance.setIntegrationIdentifier(wire, 'id');
+      expect(mockExecute).toHaveBeenLastCalledWith('set_integration_identifier', JSON.stringify({ type: wire, value: 'id' }));
+    }
+  });
+
+  it('dispatches only valid click IDs and campaign fields from a link', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    await AppActor.instance.collectAttributionFromUrl(
+      'app://open?ttclid=&gclid=%0A&fbclid=%ZZ&gbraid=' + 'x'.repeat(256) + '#?gclid=x'
+    );
+    expect(mockExecute).not.toHaveBeenCalled();
+    await AppActor.instance.collectAttributionFromUrl(
+      'app://open?ttclid=t&gclid=g&gclid=later&gbraid=b&wbraid=w&fbclid=f' +
+        '&utm_source=shop&utm_medium=cpc&utm_campaign=Big+Sale&utm_term=caf%C3%A9&utm_content=ad&utm_id=42&ip=ignored'
+    );
+    expect(mockExecute.mock.calls.map(([method, json]) => [method, JSON.parse(json!)])).toEqual([
+      ['set_integration_identifier', { type: 'ttclid', value: 't' }],
+      ['set_integration_identifier', { type: 'gclid', value: 'g' }],
+      ['set_integration_identifier', { type: 'gbraid', value: 'b' }],
+      ['set_integration_identifier', { type: 'wbraid', value: 'w' }],
+      ['update_attribution', {
+        provider: 'deep_link', network: 'shop', provider_name: 'shop', source: 'shop', medium: 'cpc', campaign: 'Big Sale',
+        keyword: 'café', creative: 'ad', campaign_id: '42', click_id: 't', metadata: { fbclid: 'f' },
+      }],
+    ]);
+  });
+
+  it('ignores malformed links and preserves raw Unicode and click priority', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    for (const url of [null, undefined, 'app://x#́?gclid=x', 'app://x?utm_source=%E2%80%8B&utm_medium=%EF%BB%BF']) {
+      await AppActor.instance.collectAttributionFromUrl(url as string);
+    }
+    expect(mockExecute).not.toHaveBeenCalled();
+    await AppActor.instance.collectAttributionFromUrl('app://x?fbclid=f&utm_campaign=yaz_kampanyası🔥');
+    expect(JSON.parse(mockExecute.mock.calls[0]![1]!)).toEqual({
+      provider: 'deep_link', network: 'deep_link', provider_name: 'deep_link', source: 'deep_link',
+      campaign: 'yaz_kampanyası🔥', click_id: 'f', metadata: { fbclid: 'f' },
+    });
+    await AppActor.instance.collectAttributionFromUrl('app://x?wbraid=w&gbraid=b&gclid=g&utm_source=google');
+    expect(JSON.parse(mockExecute.mock.calls[4]![1]!)).toMatchObject({
+      provider: 'deep_link', network: 'google', provider_name: 'google', source: 'google', click_id: 'g',
+    });
+  });
+
+  it('accepts exact field and link limits and skips oversized values', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    for (const [key, limit] of Object.entries({ utm_source: 64, utm_id: 120, fbclid: 255 })) {
+      const url = 'app://o?' + key + '=' + 'x'.repeat(limit);
+      await AppActor.instance.collectAttributionFromUrl(url);
+      await AppActor.instance.collectAttributionFromUrl(url + 'x');
+    }
+    const url = 'app://o?fbclid=f#'.padEnd(8192, 'x');
+    await AppActor.instance.collectAttributionFromUrl(url);
+    await AppActor.instance.collectAttributionFromUrl(url + 'x');
+    expect(mockExecute).toHaveBeenCalledTimes(4);
+  });
+
+  it('stops the rest of a link when a reset overtakes the first identifier', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    const collecting = AppActor.instance.collectAttributionFromUrl('app://o?gclid=g&gbraid=b');
+    await AppActor.instance.reset();
+    await collecting;
+    expect(mockExecute.mock.calls.map(([method]) => method)).toEqual(['set_integration_identifier', 'reset']);
+  });
+
+  it('still sends other identifiers and the campaign after a failed ID and reports the error', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    mockExecute.mockRejectedValueOnce(new Error('bridge failure'));
+    await expect(AppActor.instance.collectAttributionFromUrl('app://o?gclid=g&gbraid=b')).rejects.toThrow();
+    expect(mockExecute.mock.calls.map(([method]) => method)).toEqual([
+      'set_integration_identifier', 'set_integration_identifier', 'update_attribution',
+    ]);
   });
 
   it('can set and clear integration identifiers through the native bridge', async () => {

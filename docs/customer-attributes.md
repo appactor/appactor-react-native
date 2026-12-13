@@ -86,6 +86,10 @@ During `configure()`, the native SDK automatically sends privacy-safe profile co
 
 ## Integration Identifiers
 
+`AppActorIntegrationIdentifier.OneSignalPlayerId` still sends `onesignal_id`.
+Use `AppActorIntegrationIdentifier.OneSignalExternalId` for `onesignal_external_id`.
+The enum now covers 42 wire keys.
+
 Use integration identifier methods for external user or device IDs:
 
 ```ts
@@ -112,6 +116,10 @@ await AppActor.instance.unsetCustomIntegrationIdentifier('kochava_device_id');
 These values do not go through the custom-attribute backend path.
 
 ## Attribution
+
+Pass the incoming link string to `await AppActor.instance.collectAttributionFromUrl(url)`.
+The helper forwards only recognized values through the existing identifier and
+attribution calls. Await it before changing the current user.
 
 Use `updateAttribution()` for campaign context:
 
