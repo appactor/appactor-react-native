@@ -225,17 +225,23 @@ metadata separately from `fbc`.
 
 `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` and
 `utm_id` map to source, medium, campaign, keyword, creative and campaign ID.
-The first valid value wins. Empty values, control characters and oversized
-values are skipped. Limits in UTF-16 units are 8192 per link, 64 for source,
-120 for campaign ID and 255 for other values. No full URL or IP is sent.
+The provider is `deep_link`. The first valid `utm_source` sets `source`,
+`network` and `provider_name`, with `deep_link` as the fallback. The first
+valid value wins per key. Empty values, control characters, zero-width spaces,
+byte order marks and oversized values are skipped. Limits in UTF-16 units
+are 8192 per link, 64 for source, 120 for campaign ID and 255 for other
+values. No full URL or IP is sent.
 
 `AppActorIntegrationIdentifier` supports 42 keys. `OneSignalPlayerId` still sends
 `onesignal_id`. Use `OneSignalExternalId` for `onesignal_external_id`.
-Await link collection before switching users. The helper works with the current
-native pins. Additional device IDs from `collectDeviceIdentifiers()` require
+Await link collection before switching users. A reset, login, logout or new
+configuration on this instance stops the remaining writes. If an ID write
+fails, the helper still attempts the other IDs and campaign for the same
+user and reports the error. The helper works with the current native pins.
+Additional device IDs from `collectDeviceIdentifiers()` require
 the updated native plugins. On iOS, IDFA requires existing ATT authorization
-and host-loaded AdSupport. On Android, GAID and App Set ID require their
-respective optional Play Services libraries.
+and host-loaded AppTrackingTransparency and AdSupport. On Android, GAID and
+App Set ID require their respective optional Play Services libraries.
 
 ## Event Streams
 

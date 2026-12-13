@@ -4,7 +4,7 @@ const utms = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_conte
 // Decode individual query values so one malformed escape cannot discard a valid campaign.
 // Never forward the URL, fragment, or arbitrary query parameters to the native bridge.
 export function parseAttributionUrl(url: string) {
-  if (url.length > 8192 || !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(url)) return null;
+  if (typeof url !== 'string' || url.length > 8192 || !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(url)) return null;
   const link = url.split('#', 1)[0]!;
   const start = link.indexOf('?');
   if (start < 0) return null;
@@ -30,10 +30,13 @@ export function parseAttributionUrl(url: string) {
   if (!fields.size) return null;
   const identifiers = Array.from(fields).filter(([key]) => clicks.includes(key) && key !== 'fbclid');
   const fbclid = fields.get('fbclid');
+  const source = fields.get('utm_source') ?? 'deep_link';
   return {
     identifiers,
     attribution: {
-      source: fields.get('utm_source'),
+      source,
+      network: source,
+      providerName: source,
       medium: fields.get('utm_medium'),
       campaignId: fields.get('utm_id'),
       campaign: fields.get('utm_campaign'),
@@ -47,5 +50,5 @@ export function parseAttributionUrl(url: string) {
 
 function isInvalidCharacter(character: string): boolean {
   const code = character.codePointAt(0)!;
-  return code < 32 || (code >= 127 && code <= 159) || code === 0xfffd || (code >= 0xd800 && code <= 0xdfff);
+  return code < 32 || (code >= 127 && code <= 159) || code === 0x200b || code === 0xfeff || code === 0xfffd || (code >= 0xd800 && code <= 0xdfff);
 }

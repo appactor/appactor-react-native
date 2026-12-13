@@ -845,9 +845,56 @@ describe('AppActor React Native', () => {
       ['set_integration_identifier', { type: 'gbraid', value: 'b' }],
       ['set_integration_identifier', { type: 'wbraid', value: 'w' }],
       ['update_attribution', {
-        provider: 'deep_link', source: 'shop', medium: 'cpc', campaign: 'Big Sale',
+        provider: 'deep_link', network: 'shop', provider_name: 'shop', source: 'shop', medium: 'cpc', campaign: 'Big Sale',
         keyword: 'café', creative: 'ad', campaign_id: '42', click_id: 't', metadata: { fbclid: 'f' },
       }],
+    ]);
+  });
+
+  it('ignores malformed links and preserves raw Unicode and click priority', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    for (const url of [null, undefined, 'app://x#́?gclid=x', 'app://x?utm_source=%E2%80%8B&utm_medium=%EF%BB%BF']) {
+      await AppActor.instance.collectAttributionFromUrl(url as string);
+    }
+    expect(mockExecute).not.toHaveBeenCalled();
+    await AppActor.instance.collectAttributionFromUrl('app://x?fbclid=f&utm_campaign=yaz_kampanyası🔥');
+    expect(JSON.parse(mockExecute.mock.calls[0]![1]!)).toEqual({
+      provider: 'deep_link', network: 'deep_link', provider_name: 'deep_link', source: 'deep_link',
+      campaign: 'yaz_kampanyası🔥', click_id: 'f', metadata: { fbclid: 'f' },
+    });
+    await AppActor.instance.collectAttributionFromUrl('app://x?wbraid=w&gbraid=b&gclid=g&utm_source=google');
+    expect(JSON.parse(mockExecute.mock.calls[4]![1]!)).toMatchObject({
+      provider: 'deep_link', network: 'google', provider_name: 'google', source: 'google', click_id: 'g',
+    });
+  });
+
+  it('accepts exact field and link limits and skips oversized values', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    for (const [key, limit] of Object.entries({ utm_source: 64, utm_id: 120, fbclid: 255 })) {
+      const url = 'app://o?' + key + '=' + 'x'.repeat(limit);
+      await AppActor.instance.collectAttributionFromUrl(url);
+      await AppActor.instance.collectAttributionFromUrl(url + 'x');
+    }
+    const url = 'app://o?fbclid=f#'.padEnd(8192, 'x');
+    await AppActor.instance.collectAttributionFromUrl(url);
+    await AppActor.instance.collectAttributionFromUrl(url + 'x');
+    expect(mockExecute).toHaveBeenCalledTimes(4);
+  });
+
+  it('stops the rest of a link when a reset overtakes the first identifier', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    const collecting = AppActor.instance.collectAttributionFromUrl('app://o?gclid=g&gbraid=b');
+    await AppActor.instance.reset();
+    await collecting;
+    expect(mockExecute.mock.calls.map(([method]) => method)).toEqual(['set_integration_identifier', 'reset']);
+  });
+
+  it('still sends other identifiers and the campaign after a failed ID and reports the error', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    mockExecute.mockRejectedValueOnce(new Error('bridge failure'));
+    await expect(AppActor.instance.collectAttributionFromUrl('app://o?gclid=g&gbraid=b')).rejects.toThrow();
+    expect(mockExecute.mock.calls.map(([method]) => method)).toEqual([
+      'set_integration_identifier', 'set_integration_identifier', 'update_attribution',
     ]);
   });
 

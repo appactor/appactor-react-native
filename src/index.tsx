@@ -3253,6 +3253,7 @@ export class AppActor {
       },
     };
 
+    this.identityVersion += 1;
     await execute(METHOD_NAMES.configure, payload);
 
     if (this.stagedAsaOptions && Platform.OS === 'ios') {
@@ -3264,6 +3265,7 @@ export class AppActor {
   }
 
   async reset(): Promise<void> {
+    this.identityVersion += 1;
     // Native forgets its stored purchase intents on reset, so the held ones and those that arrive
     // while it runs could no longer be bought.
     purchaseIntentResetsInFlight += 1;
@@ -3293,7 +3295,11 @@ export class AppActor {
     await execute(METHOD_NAMES.enableInstallReferrer);
   }
 
+  // Invalidate multi-call link collection as soon as an identity transition starts.
+  private identityVersion = 0;
+
   async logIn(appUserId: string): Promise<AppActorCustomerInfo> {
+    this.identityVersion += 1;
     const response = await execute(METHOD_NAMES.logIn, {
       new_app_user_id: appUserId,
     });
@@ -3301,6 +3307,7 @@ export class AppActor {
   }
 
   async logOut(): Promise<boolean> {
+    this.identityVersion += 1;
     const response = await execute(METHOD_NAMES.logOut);
     return asBoolean(response.value) === true;
   }
@@ -3567,10 +3574,23 @@ export class AppActor {
   async collectAttributionFromUrl(url: string): Promise<void> {
     const link = parseAttributionUrl(url);
     if (!link) return;
+    const version = this.identityVersion;
+    let failure: { error: unknown } | undefined;
     for (const [type, value] of link.identifiers) {
-      await this.setCustomIntegrationIdentifier(type, value);
+      if (version !== this.identityVersion) break;
+      try {
+        await this.setCustomIntegrationIdentifier(type, value);
+      } catch (error) {
+        // A rejected ID must not discard the other IDs or the campaign.
+        failure ??= { error };
+      }
     }
-    await this.updateAttribution(AppActorAttribution.customProvider('deep_link', link.attribution));
+    if (version === this.identityVersion) {
+      await this.updateAttribution(
+        AppActorAttribution.customProvider('deep_link', link.attribution)
+      );
+    }
+    if (failure) throw failure.error;
   }
 
   async updateAttribution(attribution: AppActorAttribution): Promise<void> {
