@@ -805,6 +805,52 @@ describe('AppActor React Native', () => {
     expect(mockExecute).not.toHaveBeenCalled();
   });
 
+  it('round trips every wire key and sends it unchanged', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    const expected = [
+      'appsflyer_id', 'adjust_adid', 'branch_id', 'firebase_app_instance_id',
+      'amplitude_user_id', 'amplitude_device_id', 'mixpanel_distinct_id', 'fb_anon_id',
+      'onesignal_id', 'posthog_distinct_id', 'segment_anonymous_id', 'segment_user_id',
+      'braze_external_id', 'customer_io_id', 'clevertap_id', 'mparticle_id',
+      'iterable_user_id', 'statsig_user_id', 'onesignal_external_id', 'intercom_user_id',
+      'airship_channel_id', 'airship_named_user_id', 'singular_id', 'tenjin_id',
+      'airbridge_device_id', 'kochava_device_id', 'fbp', 'fbc',
+      'fb_login_id', 'ttclid', 'ttp', 'tiktok_external_id',
+      'gclid', 'gbraid', 'wbraid', 'sc_click_id',
+      'sc_cookie1', 'ga_client_id', 'idfa', 'idfv',
+      'gps_adid', 'app_set_id',
+    ];
+    expect(Object.values(AppActorIntegrationIdentifier)).toEqual(expected);
+    for (const [name, wire] of Object.entries(AppActorIntegrationIdentifier)) {
+      expect(appActorIntegrationIdentifierFromString(wire)).toBe(wire);
+      expect(appActorIntegrationIdentifierFromString(name[0]!.toLowerCase() + name.slice(1))).toBe(wire);
+      await AppActor.instance.setIntegrationIdentifier(wire, 'id');
+      expect(mockExecute).toHaveBeenLastCalledWith('set_integration_identifier', JSON.stringify({ type: wire, value: 'id' }));
+    }
+  });
+
+  it('dispatches only valid click IDs and campaign fields from a link', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    await AppActor.instance.collectAttributionFromUrl(
+      'app://open?ttclid=&gclid=%0A&fbclid=%ZZ&gbraid=' + 'x'.repeat(256) + '#?gclid=x'
+    );
+    expect(mockExecute).not.toHaveBeenCalled();
+    await AppActor.instance.collectAttributionFromUrl(
+      'app://open?ttclid=t&gclid=g&gclid=later&gbraid=b&wbraid=w&fbclid=f' +
+        '&utm_source=shop&utm_medium=cpc&utm_campaign=Big+Sale&utm_term=caf%C3%A9&utm_content=ad&utm_id=42&ip=ignored'
+    );
+    expect(mockExecute.mock.calls.map(([method, json]) => [method, JSON.parse(json!)])).toEqual([
+      ['set_integration_identifier', { type: 'ttclid', value: 't' }],
+      ['set_integration_identifier', { type: 'gclid', value: 'g' }],
+      ['set_integration_identifier', { type: 'gbraid', value: 'b' }],
+      ['set_integration_identifier', { type: 'wbraid', value: 'w' }],
+      ['update_attribution', {
+        provider: 'deep_link', source: 'shop', medium: 'cpc', campaign: 'Big Sale',
+        keyword: 'café', creative: 'ad', campaign_id: '42', click_id: 't', metadata: { fbclid: 'f' },
+      }],
+    ]);
+  });
+
   it('can set and clear integration identifiers through the native bridge', async () => {
     mockExecute.mockResolvedValue(success(null));
 

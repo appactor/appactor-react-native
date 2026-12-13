@@ -1,5 +1,6 @@
 import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import { fromByteArray } from 'base64-js';
+import { parseAttributionUrl } from './attribution-url';
 
 export const appActorReactNativeVersion = '0.3.2';
 
@@ -975,6 +976,39 @@ export enum AppActorIntegrationIdentifier {
   MixpanelDistinctId = 'mixpanel_distinct_id',
   FacebookAnonymousId = 'fb_anon_id',
   OneSignalPlayerId = 'onesignal_id',
+  PostHogDistinctId = 'posthog_distinct_id',
+  SegmentAnonymousId = 'segment_anonymous_id',
+  SegmentUserId = 'segment_user_id',
+  BrazeExternalId = 'braze_external_id',
+  CustomerIoId = 'customer_io_id',
+  CleverTapId = 'clevertap_id',
+  MParticleId = 'mparticle_id',
+  IterableUserId = 'iterable_user_id',
+  StatsigUserId = 'statsig_user_id',
+  OneSignalExternalId = 'onesignal_external_id',
+  IntercomUserId = 'intercom_user_id',
+  AirshipChannelId = 'airship_channel_id',
+  AirshipNamedUserId = 'airship_named_user_id',
+  SingularId = 'singular_id',
+  TenjinId = 'tenjin_id',
+  AirbridgeDeviceId = 'airbridge_device_id',
+  KochavaDeviceId = 'kochava_device_id',
+  Fbp = 'fbp',
+  Fbc = 'fbc',
+  FbLoginId = 'fb_login_id',
+  Ttclid = 'ttclid',
+  Ttp = 'ttp',
+  TikTokExternalId = 'tiktok_external_id',
+  Gclid = 'gclid',
+  Gbraid = 'gbraid',
+  Wbraid = 'wbraid',
+  ScClickId = 'sc_click_id',
+  ScCookie1 = 'sc_cookie1',
+  GaClientId = 'ga_client_id',
+  Idfa = 'idfa',
+  Idfv = 'idfv',
+  GpsAdid = 'gps_adid',
+  AppSetId = 'app_set_id',
 }
 
 export enum AppActorAttributionProvider {
@@ -1416,6 +1450,39 @@ export function appActorIntegrationIdentifierFromString(
       mixpanelDistinctId: AppActorIntegrationIdentifier.MixpanelDistinctId,
       facebookAnonymousId: AppActorIntegrationIdentifier.FacebookAnonymousId,
       oneSignalPlayerId: AppActorIntegrationIdentifier.OneSignalPlayerId,
+      postHogDistinctId: AppActorIntegrationIdentifier.PostHogDistinctId,
+      segmentAnonymousId: AppActorIntegrationIdentifier.SegmentAnonymousId,
+      segmentUserId: AppActorIntegrationIdentifier.SegmentUserId,
+      brazeExternalId: AppActorIntegrationIdentifier.BrazeExternalId,
+      customerIoId: AppActorIntegrationIdentifier.CustomerIoId,
+      cleverTapId: AppActorIntegrationIdentifier.CleverTapId,
+      mParticleId: AppActorIntegrationIdentifier.MParticleId,
+      iterableUserId: AppActorIntegrationIdentifier.IterableUserId,
+      statsigUserId: AppActorIntegrationIdentifier.StatsigUserId,
+      oneSignalExternalId: AppActorIntegrationIdentifier.OneSignalExternalId,
+      intercomUserId: AppActorIntegrationIdentifier.IntercomUserId,
+      airshipChannelId: AppActorIntegrationIdentifier.AirshipChannelId,
+      airshipNamedUserId: AppActorIntegrationIdentifier.AirshipNamedUserId,
+      singularId: AppActorIntegrationIdentifier.SingularId,
+      tenjinId: AppActorIntegrationIdentifier.TenjinId,
+      airbridgeDeviceId: AppActorIntegrationIdentifier.AirbridgeDeviceId,
+      kochavaDeviceId: AppActorIntegrationIdentifier.KochavaDeviceId,
+      fbp: AppActorIntegrationIdentifier.Fbp,
+      fbc: AppActorIntegrationIdentifier.Fbc,
+      fbLoginId: AppActorIntegrationIdentifier.FbLoginId,
+      ttclid: AppActorIntegrationIdentifier.Ttclid,
+      ttp: AppActorIntegrationIdentifier.Ttp,
+      tikTokExternalId: AppActorIntegrationIdentifier.TikTokExternalId,
+      gclid: AppActorIntegrationIdentifier.Gclid,
+      gbraid: AppActorIntegrationIdentifier.Gbraid,
+      wbraid: AppActorIntegrationIdentifier.Wbraid,
+      scClickId: AppActorIntegrationIdentifier.ScClickId,
+      scCookie1: AppActorIntegrationIdentifier.ScCookie1,
+      gaClientId: AppActorIntegrationIdentifier.GaClientId,
+      idfa: AppActorIntegrationIdentifier.Idfa,
+      idfv: AppActorIntegrationIdentifier.Idfv,
+      gpsAdid: AppActorIntegrationIdentifier.GpsAdid,
+      appSetId: AppActorIntegrationIdentifier.AppSetId,
     }
   );
   return parsed || null;
@@ -3494,6 +3561,16 @@ export class AppActor {
       type,
       value: null,
     });
+  }
+
+  /** Collect supported campaign fields from a link supplied by the host app. */
+  async collectAttributionFromUrl(url: string): Promise<void> {
+    const link = parseAttributionUrl(url);
+    if (!link) return;
+    for (const [type, value] of link.identifiers) {
+      await this.setCustomIntegrationIdentifier(type, value);
+    }
+    await this.updateAttribution(AppActorAttribution.customProvider('deep_link', link.attribution));
   }
 
   async updateAttribution(attribution: AppActorAttribution): Promise<void> {
