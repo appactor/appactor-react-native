@@ -8,8 +8,8 @@ This package mirrors the current AppActor Flutter SDK surface as closely as poss
 - iOS `16.0+`
 - Android `minSdk 26`
 - Native dependencies:
-  - iOS `AppActorPlugin 0.3.2`
-  - Android `com.appactor:appactor-plugin:3.0.2`
+  - iOS `AppActorPlugin 0.3.3`
+  - Android `com.appactor:appactor-plugin:3.0.3`
 
 ## Installation
 
@@ -25,11 +25,11 @@ yarn add appactor-react-native
 
 ### iOS
 
-CocoaPods Trunk became read-only on December 2, 2026, so resolve `AppActor` and `AppActorPlugin` (`0.3.2`) directly from GitHub in your app's `ios/Podfile`:
+CocoaPods Trunk became read-only on December 2, 2026, so resolve `AppActor` and `AppActorPlugin` (`0.3.3`) directly from GitHub in your app's `ios/Podfile`:
 
 ```ruby
-pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.2'
-pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.2'
+pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.3'
+pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.3'
 ```
 
 After installing JS dependencies, install the pods:
@@ -238,8 +238,8 @@ Await link collection before switching users. A reset, login, logout or new
 configuration on this instance stops the remaining writes. If an ID write
 fails, the helper still attempts the other IDs and campaign for the same
 user and reports the error. The helper works with the current native pins.
-Additional device IDs from `collectDeviceIdentifiers()` require
-the updated native plugins. On iOS, IDFA requires existing ATT authorization
+Additional device IDs from `collectDeviceIdentifiers()` require iOS
+`AppActorPlugin 0.3.3+` and Android `com.appactor:appactor-plugin:3.0.3+`. On iOS, IDFA requires existing ATT authorization
 and host-loaded AppTrackingTransparency and AdSupport. On Android, GAID and
 App Set ID require their respective optional Play Services libraries.
 
