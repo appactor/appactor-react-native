@@ -3259,7 +3259,7 @@ export class AppActor {
         ? { app_user_id: options.appUserId }
         : {}),
       options: {
-        ...(options.options?.toJson() ?? {}),
+        ...options.options?.toJson(),
         platform_info: {
           flavor: 'react-native',
           version: appActorReactNativeVersion,
@@ -3371,11 +3371,12 @@ export class AppActor {
   async restorePurchases(
     options: RestorePurchasesOptions = {}
   ): Promise<AppActorCustomerInfo> {
-    const response = await execute(METHOD_NAMES.restorePurchases, {
-      ...(options.syncWithAppStore != null
+    const response = await execute(
+      METHOD_NAMES.restorePurchases,
+      options.syncWithAppStore != null
         ? { sync_with_app_store: options.syncWithAppStore }
-        : {}),
-    });
+        : {}
+    );
     return AppActorCustomerInfo.fromJson(response);
   }
 
