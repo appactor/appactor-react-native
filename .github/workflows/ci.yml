@@ -162,6 +162,7 @@ jobs:
           bundle exec pod install --project-directory=ios
 
       - name: Validate podspec metadata
+        if: env.turbo_cache_hit != 1
         run: |
           cd example
           bundle exec pod spec lint ../AppactorReactNative.podspec --quick --allow-warnings
