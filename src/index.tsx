@@ -2,7 +2,7 @@ import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import { fromByteArray } from 'base64-js';
 import { parseAttributionUrl } from './attribution-url';
 
-export const appActorReactNativeVersion = '0.3.3';
+export const appActorReactNativeVersion = '0.3.4';
 
 type JsonObject = Record<string, unknown>;
 type JsonMap<T> = Record<string, T>;
