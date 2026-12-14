@@ -4,7 +4,7 @@ import AppActorPlugin
 
 @objc(AppactorReactNative)
 final class AppactorReactNative: RCTEventEmitter {
-    private var hasListeners = false
+    @MainActor private var events = StartupEvents()
 
     private func runOnMainActor(_ block: @escaping @MainActor () -> Void) {
         Task { @MainActor in
@@ -44,14 +44,17 @@ final class AppactorReactNative: RCTEventEmitter {
     }
 
     override func startObserving() {
-        hasListeners = true
-        runOnMainActor {
+        runOnMainActor { [weak self] in
+            guard let self else { return }
+            for event in self.events.start() {
+                self.sendEvent(withName: "appactor_event", body: event)
+            }
             AppActorPlugin.shared.startEventListening()
         }
     }
 
     override func stopObserving() {
-        hasListeners = false
+        runOnMainActor { [weak self] in self?.events.stop() }
     }
 
     @objc(execute:payload:resolve:reject:)
@@ -76,14 +79,11 @@ extension AppactorReactNative: AppActorPluginDelegate {
         withJson jsonString: String
     ) {
         runOnMainActor { [weak self] in
-            guard let self, self.hasListeners else { return }
-            self.sendEvent(
-                withName: "appactor_event",
-                body: [
-                    "name": eventName,
-                    "json": jsonString,
-                ]
-            )
+            guard let self else { return }
+            let event = ["name": eventName, "json": jsonString]
+            if self.events.receive(event) {
+                self.sendEvent(withName: "appactor_event", body: event)
+            }
         }
     }
 }

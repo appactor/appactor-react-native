@@ -14,7 +14,7 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
 class AppactorReactNativeModule(
   reactContext: ReactApplicationContext,
 ) : ReactContextBaseJavaModule(reactContext), LifecycleEventListener {
-  private var invalidated = false
+  @Volatile private var invalidated = false
 
   private val eventListener = PluginEventListener { eventName, jsonPayload ->
     emitEvent(eventName, jsonPayload)

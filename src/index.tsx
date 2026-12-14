@@ -2,7 +2,7 @@ import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import { fromByteArray } from 'base64-js';
 import { parseAttributionUrl } from './attribution-url';
 
-export const appActorReactNativeVersion = '0.3.3';
+export const appActorReactNativeVersion = '0.3.4';
 
 type JsonObject = Record<string, unknown>;
 type JsonMap<T> = Record<string, T>;
@@ -67,9 +67,6 @@ const METHOD_NAMES = {
 } as const;
 
 const NATIVE_EVENT_NAME = 'appactor_event';
-const PLUGIN_ERROR_NULL_RESPONSE = 1001;
-const PLUGIN_ERROR_INVALID_JSON = 1002;
-const PLUGIN_ERROR_NATIVE_BRIDGE = 1004;
 const APP_ACTOR_SINGLETON_GUARD = Symbol('AppActor.singleton');
 const LEGACY_PROFILE_CURRENT_ALIASES = new Set([
   'appVersion',
@@ -107,20 +104,27 @@ function isRecord(value: unknown): value is JsonObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function compareStrings(left: string, right: string): number {
+  return left === right ? 0 : left < right ? -1 : 1;
+}
+
+function isoDate(value: Date): string {
+  if (!Number.isFinite(value.getTime())) throw new Error('Invalid Date.');
+  return value.toISOString();
+}
+
 function normalizeForEquality(
   value: unknown,
   seen: WeakSet<object> = new WeakSet()
 ): unknown {
   if (value instanceof Date) {
-    return value.toISOString();
+    return isoDate(value);
   }
   if (value instanceof Set) {
     return Array.from(value)
       .map((item) => normalizeForEquality(item, seen))
       .sort((left, right) =>
-        (JSON.stringify(left) ?? '').localeCompare(
-          JSON.stringify(right) ?? ''
-        )
+        compareStrings(JSON.stringify(left) ?? '', JSON.stringify(right) ?? '')
       );
   }
   if (Array.isArray(value)) {
@@ -134,7 +138,7 @@ function normalizeForEquality(
     const normalized = Object.fromEntries(
       Object.entries(value)
         .filter(([, item]) => typeof item !== 'function')
-        .sort(([left], [right]) => left.localeCompare(right))
+        .sort(([left], [right]) => compareStrings(left, right))
         .map(([key, item]) => [key, normalizeForEquality(item, seen)])
     );
     seen.delete(value);
@@ -151,7 +155,14 @@ export function appActorModelEquals(left: unknown, right: unknown): boolean {
 }
 
 function byteLength(value: string): number {
-  return unescape(encodeURIComponent(value)).length;
+  // Count UTF-8 bytes on Hermes versions without TextEncoder. Lone surrogates
+  // occupy three bytes as the replacement character.
+  let bytes = 0;
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  return bytes;
 }
 
 function asString(value: unknown): string | undefined {
@@ -284,7 +295,7 @@ function isIterable(value: unknown): value is Iterable<unknown> {
 function ensureNativeModule(): NativeModuleShape {
   if (!nativeModule) {
     throw new AppActorError({
-      code: PLUGIN_ERROR_NATIVE_BRIDGE,
+      code: AppActorError.codeNativeBridge,
       message: 'AppActor native module is not linked.',
       detail:
         'Make sure the iOS pod and Android package are installed and the app was rebuilt.',
@@ -296,7 +307,7 @@ function ensureNativeModule(): NativeModuleShape {
 function parseNativeEnvelope(payload: string | null): JsonObject {
   if (payload == null) {
     throw new AppActorError({
-      code: PLUGIN_ERROR_NULL_RESPONSE,
+      code: AppActorError.codeNullResponse,
       message: 'Null response from native',
     });
   }
@@ -306,7 +317,7 @@ function parseNativeEnvelope(payload: string | null): JsonObject {
     decoded = JSON.parse(payload);
   } catch (error) {
     throw new AppActorError({
-      code: PLUGIN_ERROR_INVALID_JSON,
+      code: AppActorError.codeInvalidJson,
       message: 'Invalid JSON from native',
       detail: error instanceof Error ? error.message : String(error),
     });
@@ -314,7 +325,7 @@ function parseNativeEnvelope(payload: string | null): JsonObject {
 
   if (!isRecord(decoded)) {
     throw new AppActorError({
-      code: PLUGIN_ERROR_INVALID_JSON,
+      code: AppActorError.codeInvalidJson,
       message: 'Invalid JSON envelope from native',
     });
   }
@@ -347,7 +358,7 @@ function normalizeBridgeFailure(error: unknown): AppActorError {
   ].filter(Boolean);
 
   return new AppActorError({
-    code: PLUGIN_ERROR_NATIVE_BRIDGE,
+    code: AppActorError.codeNativeBridge,
     message,
     detail: detailParts.join(', '),
   });
@@ -601,7 +612,7 @@ function normalizeAttributeValue(
     return value;
   }
   if (value instanceof Date) {
-    return { value: value.toISOString(), valueType: 'date' };
+    return { value: isoDate(value), valueType: 'date' };
   }
   const listValue = Array.isArray(value)
     ? value
@@ -654,27 +665,27 @@ function normalizeMetadata(metadata: AppActorKeyValueInput): JsonObject {
   );
 }
 
-function resolveApiKey(
-  apiKey: string | AppActorPlatformKeys
-): string {
-  if (typeof apiKey === 'string') {
-    return apiKey;
-  }
+export type AppActorApiKey = string | AppActorPlatformKeys | {
+  apple?: string;
+  google?: string;
+};
 
-  if (!(apiKey instanceof AppActorPlatformKeys)) {
+function resolveApiKey(apiKey: AppActorApiKey): string {
+  if (typeof apiKey === 'string') return apiKey;
+  if (!isRecord(apiKey)) {
     throw new Error('Expected a string or AppActorPlatformKeys.');
   }
 
-  if (Platform.OS === 'ios') {
-    return apiKey.ios;
+  const platform = Platform.OS;
+  if (platform !== 'ios' && platform !== 'android') {
+    throw new UnsupportedError('AppActorPlatformKeys is only supported on iOS and Android.');
   }
-  if (Platform.OS === 'android') {
-    return apiKey.android;
+  const keys: Record<string, unknown> = apiKey;
+  const key = platform === 'ios' ? keys.ios ?? keys.apple : keys.android ?? keys.google;
+  if (typeof key !== 'string' || !key.trim()) {
+    throw new Error(`Missing API key for ${platform}.`);
   }
-
-  throw new UnsupportedError(
-    'AppActorPlatformKeys is only supported on iOS and Android.'
-  );
+  return key;
 }
 
 function decodeEventPayload(payload?: string | null): JsonObject | null {
@@ -1624,6 +1635,9 @@ export class AppActorError extends Error {
   readonly scope?: string;
   readonly retryAfterSeconds?: number;
 
+  static readonly codeNullResponse = 1097;
+  static readonly codeInvalidJson = 1098;
+  static readonly codeNativeBridge = 1099;
   static readonly codeNotConfigured = 2001;
   static readonly codeAlreadyConfigured = 2002;
   static readonly codeValidation = 2003;
@@ -1784,7 +1798,7 @@ export class AppActorAttributeValue {
   }
 
   static dateTime(value: Date): AppActorAttributeValue {
-    return new AppActorAttributeValue(value.toISOString(), 'date');
+    return new AppActorAttributeValue(isoDate(value), 'date');
   }
 
   toJson(): unknown {
@@ -1937,7 +1951,7 @@ export class AppActorAttribution {
       ...(this.creative ? { creative: this.creative } : {}),
       ...(this.clickId ? { click_id: this.clickId } : {}),
       ...(this.attributedAt
-        ? { attributed_at: this.attributedAt.toISOString() }
+        ? { attributed_at: isoDate(this.attributedAt) }
         : {}),
       ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
     };
@@ -3110,7 +3124,7 @@ class AppActorEventStream<T> {
   addListener(listener: (value: T) => void): AppActorEventSubscription {
     if (!nativeEmitter) {
       throw new AppActorError({
-        code: PLUGIN_ERROR_NATIVE_BRIDGE,
+        code: AppActorError.codeNativeBridge,
         message: 'AppActor native event emitter is not linked.',
       });
     }
@@ -3234,7 +3248,7 @@ export class AppActor {
   }
 
   async configure(
-    apiKey: string | AppActorPlatformKeys,
+    apiKey: AppActorApiKey,
     options: ConfigureOptions = {}
   ): Promise<void> {
     ensureDebugSdkLogSubscription();

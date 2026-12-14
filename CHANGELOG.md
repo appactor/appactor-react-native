@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.4
+
+- Bumped native SDK pins to iOS `AppActorPlugin 0.3.4` and Android `com.appactor:appactor-plugin:3.0.4`, resolving Android `CancellationException` bridge hangs, 3-day Play auto-refund edge cases, and iOS offline StoreKit / retry backoff issues.
+- Serialized iOS `StartupEvents` (`@MainActor` + 64-event pre-subscribe buffer) and marked Android `invalidated` `@Volatile` to eliminate bridge startup/teardown races.
+- Added structural duck-typing for plain `{ apple, google }` API key objects, remapped colliding bridge error codes (`1001/1002/1004` -> `1097–1099`), and hardened UTF-8 byte length / string comparison / `Date` validation helpers.
+
 ## 0.3.3
 
 - Bumped native SDK pins to iOS `AppActorPlugin 0.3.3` and Android `com.appactor:appactor-plugin:3.0.3`.

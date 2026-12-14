@@ -238,7 +238,7 @@ describe('AppActor React Native', () => {
         api_key: 'pk_test_123',
         options: {
           log_level: 'debug',
-          platform_info: { flavor: 'react-native', version: '0.3.3' },
+          platform_info: { flavor: 'react-native', version: '0.3.4' },
         },
       })
     );
@@ -272,6 +272,19 @@ describe('AppActor React Native', () => {
     );
   });
 
+  it('accepts plain platform keys and rejects a missing platform', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    (Platform as { OS: string }).OS = 'ios';
+    await AppActor.instance.configure({ apple: 'pk_apple' });
+    expect(mockExecute).toHaveBeenCalledWith('configure', expect.stringContaining('pk_apple'));
+    (Platform as { OS: string }).OS = 'android';
+    await AppActor.instance.configure({ google: 'pk_google' });
+    expect(mockExecute).toHaveBeenCalledWith('configure', expect.stringContaining('pk_google'));
+    await AppActor.instance.configure({ ios: 'ios_key', android: 'android_key' });
+    expect(mockExecute).toHaveBeenCalledWith('configure', expect.stringContaining('android_key'));
+    await expect(AppActor.instance.configure({ apple: 'apple' })).rejects.toThrow('Missing API key');
+  });
+
   it('selects platform keys for Android and does not run ASA there', async () => {
     (Platform as { OS: string }).OS = 'android';
     mockExecute.mockResolvedValue(success(null));
@@ -286,7 +299,7 @@ describe('AppActor React Native', () => {
       JSON.stringify({
         api_key: 'pk_android',
         options: {
-          platform_info: { flavor: 'react-native', version: '0.3.3' },
+          platform_info: { flavor: 'react-native', version: '0.3.4' },
         },
       })
     );
@@ -315,7 +328,7 @@ describe('AppActor React Native', () => {
         api_key: 'pk_test_123',
         app_user_id: '',
         options: {
-          platform_info: { flavor: 'react-native', version: '0.3.3' },
+          platform_info: { flavor: 'react-native', version: '0.3.4' },
         },
       })
     );
@@ -951,11 +964,32 @@ describe('AppActor React Native', () => {
     );
   });
 
+  it('reserves separate codes for null and malformed native responses', async () => {
+    mockExecute.mockResolvedValueOnce(null).mockResolvedValueOnce('[');
+    await expect(AppActor.instance.getCustomerInfo()).rejects.toMatchObject({ code: 1097 });
+    await expect(AppActor.instance.getCustomerInfo()).rejects.toMatchObject({ code: 1098 });
+  });
+
+  it('counts UTF-8 bytes and validates dates before serialization', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    await AppActor.instance.setIntegrationIdentifier(AppActorIntegrationIdentifier.AppsFlyerId, '😀'.repeat(256));
+    await expect(AppActor.instance.setIntegrationIdentifier(AppActorIntegrationIdentifier.AppsFlyerId, '😀'.repeat(257))).rejects.toThrow('1024 bytes');
+    await expect(AppActor.instance.setAttributes({ seen: new Date(NaN) })).rejects.toThrow('Invalid Date');
+    expect(() => AppActorAttributeValue.dateTime(new Date(NaN))).toThrow('Invalid Date');
+  });
+
+  it('compares distinct Unicode strings in a stable order', () => {
+    const a = 'é';
+    const b = 'e\u0301';
+    expect(appActorModelEquals(new Set([a, b]), new Set([b, a]))).toBe(true);
+    expect(appActorModelEquals(a, b)).toBe(false);
+  });
+
   it('maps transport failures into AppActorError', async () => {
     mockExecute.mockRejectedValue(new Error('bridge exploded'));
 
     await expect(AppActor.instance.getCustomerInfo()).rejects.toMatchObject({
-      code: 1004,
+      code: 1099,
       message: 'bridge exploded',
     });
   });
