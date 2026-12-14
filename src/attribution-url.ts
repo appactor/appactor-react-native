@@ -30,6 +30,7 @@ export function parseAttributionUrl(url: string) {
   if (!fields.size) return null;
   const identifiers = Array.from(fields).filter(([key]) => clicks.includes(key) && key !== 'fbclid');
   const fbclid = fields.get('fbclid');
+  if (fbclid) identifiers.push(['fbc', 'fb.1.' + Date.now() + '.' + fbclid]);
   const source = fields.get('utm_source') ?? 'deep_link';
   return {
     identifiers,

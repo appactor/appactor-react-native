@@ -61,6 +61,8 @@ const METHOD_NAMES = {
   setDisplayName: 'set_display_name',
   setPhoneNumber: 'set_phone_number',
   setPushToken: 'set_push_token',
+  setAdConsent: 'set_ad_consent',
+  collectIabTcfConsent: 'collect_iab_tcf_consent',
   collectDeviceIdentifiers: 'collect_device_identifiers',
   setIntegrationIdentifier: 'set_integration_identifier',
   updateAttribution: 'update_attribution',
@@ -454,6 +456,46 @@ function validateCustomKey(key: string): void {
       'Profile context fields are reserved for AppActor automatic profile context.'
     );
   }
+}
+
+export type AppActorAdConsent = {
+  /** Google DMA consent for sending user data for advertising. */
+  adUserData?: boolean | null | undefined;
+  /** Google DMA consent for personalized advertising. */
+  adPersonalization?: boolean | null | undefined;
+  /** IAB TCF string, 1–1024 UTF-8 bytes without whitespace. */
+  tcString?: string | null | undefined;
+};
+
+function adConsentPayload(options?: AppActorAdConsent | null): JsonObject | null {
+  if (options == null) return null;
+  if (!isRecord(options)) throw new TypeError('Expected an ad consent object.');
+  const { adUserData, adPersonalization, tcString } = options;
+  if (adUserData != null && typeof adUserData !== 'boolean') {
+    throw new TypeError('adUserData must be a boolean.');
+  }
+  if (adPersonalization != null && typeof adPersonalization !== 'boolean') {
+    throw new TypeError('adPersonalization must be a boolean.');
+  }
+  if (tcString != null) {
+    if (typeof tcString !== 'string') throw new TypeError('tcString must be a string.');
+    // Include Foundation's zero-width space and Kotlin's ASCII separators.
+    if (
+      !tcString ||
+      tcString.length > 1024 ||
+      /[\s\u0085\u200b]/.test(tcString) ||
+      Array.from(tcString).some((char) => char >= '\u001c' && char <= '\u001f') ||
+      byteLength(tcString) > 1024
+    ) {
+      throw new Error('tcString must be 1–1024 UTF-8 bytes without whitespace.');
+    }
+  }
+  if (adUserData == null && adPersonalization == null && tcString == null) return null;
+  return {
+    ...(adUserData != null ? { ad_user_data: adUserData } : {}),
+    ...(adPersonalization != null ? { ad_personalization: adPersonalization } : {}),
+    ...(tcString != null ? { tc_string: tcString } : {}),
+  };
 }
 
 function validateEmail(email: string): void {
@@ -1020,6 +1062,17 @@ export enum AppActorIntegrationIdentifier {
   Idfv = 'idfv',
   GpsAdid = 'gps_adid',
   AppSetId = 'app_set_id',
+  AppMetricaProfileId = 'appmetrica_profile_id',
+  AppMetricaDeviceId = 'appmetrica_device_id',
+  CleverTapObjectId = 'clevertap_object_id',
+  CleverTapIdentity = 'clevertap_identity',
+  MParticleMpid = 'mpid',
+  AppsFlyerCustomerUserId = 'appsflyer_customer_user_id',
+  BrazeId = 'braze_id',
+  BrazeAlias = 'braze_alias',
+  CustomerIoCioId = 'cio_id',
+  FireAdid = 'fire_adid',
+  AndroidId = 'android_id',
 }
 
 export enum AppActorAttributionProvider {
@@ -1494,6 +1547,17 @@ export function appActorIntegrationIdentifierFromString(
       idfv: AppActorIntegrationIdentifier.Idfv,
       gpsAdid: AppActorIntegrationIdentifier.GpsAdid,
       appSetId: AppActorIntegrationIdentifier.AppSetId,
+      appMetricaProfileId: AppActorIntegrationIdentifier.AppMetricaProfileId,
+      appMetricaDeviceId: AppActorIntegrationIdentifier.AppMetricaDeviceId,
+      cleverTapObjectId: AppActorIntegrationIdentifier.CleverTapObjectId,
+      cleverTapIdentity: AppActorIntegrationIdentifier.CleverTapIdentity,
+      mParticleMpid: AppActorIntegrationIdentifier.MParticleMpid,
+      appsFlyerCustomerUserId: AppActorIntegrationIdentifier.AppsFlyerCustomerUserId,
+      brazeId: AppActorIntegrationIdentifier.BrazeId,
+      brazeAlias: AppActorIntegrationIdentifier.BrazeAlias,
+      customerIoCioId: AppActorIntegrationIdentifier.CustomerIoCioId,
+      fireAdid: AppActorIntegrationIdentifier.FireAdid,
+      androidId: AppActorIntegrationIdentifier.AndroidId,
     }
   );
   return parsed || null;
@@ -3546,6 +3610,22 @@ export class AppActor {
     });
   }
 
+  /**
+   * Update only the supplied Google DMA and IAB TCF signals. Null fields are unchanged.
+   * Web validates the input without storing or sending it.
+   */
+  async setAdConsent(options?: AppActorAdConsent | null): Promise<void> {
+    const payload = adConsentPayload(options);
+    if (!payload || Platform.OS === 'web') return;
+    await execute(METHOD_NAMES.setAdConsent, payload);
+  }
+
+  /** Read IABTCF_TCString once from Android preferences. No-op elsewhere. */
+  async collectIabTcfConsent(): Promise<void> {
+    if (Platform.OS !== 'android') return;
+    await execute(METHOD_NAMES.collectIabTcfConsent);
+  }
+
   async collectDeviceIdentifiers(): Promise<void> {
     await execute(METHOD_NAMES.collectDeviceIdentifiers);
   }
@@ -3585,7 +3665,10 @@ export class AppActor {
     });
   }
 
-  /** Collect supported campaign fields from a link supplied by the host app. */
+  /**
+   * Collect campaign fields from a host link. A valid fbclid is kept in
+   * metadata and yields one timestamped fbc integration ID.
+   */
   async collectAttributionFromUrl(url: string): Promise<void> {
     const link = parseAttributionUrl(url);
     if (!link) return;

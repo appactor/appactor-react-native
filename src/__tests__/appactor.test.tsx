@@ -818,6 +818,65 @@ describe('AppActor React Native', () => {
     expect(mockExecute).not.toHaveBeenCalled();
   });
 
+  it('sends only supplied consent signals and collects TCF only on Android', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    const sdk = AppActor.instance;
+    await sdk.setAdConsent();
+    await sdk.setAdConsent(null);
+    await sdk.setAdConsent({});
+    await sdk.setAdConsent({ adUserData: null, adPersonalization: undefined, tcString: null });
+    await sdk.setAdConsent({ adUserData: undefined, adPersonalization: null, tcString: undefined });
+    await sdk.collectIabTcfConsent();
+    expect(mockExecute).not.toHaveBeenCalled();
+    await sdk.setAdConsent({ adUserData: false, adPersonalization: true, tcString: 'abc.DEF-1' });
+    (Platform as { OS: string }).OS = 'android';
+    await sdk.setAdConsent({ adPersonalization: false, adUserData: null });
+    await sdk.collectIabTcfConsent();
+    expect(mockExecute.mock.calls.map(([method, json]) => [method, JSON.parse(json)])).toEqual([
+      ['set_ad_consent', { ad_user_data: false, ad_personalization: true, tc_string: 'abc.DEF-1' }],
+      ['set_ad_consent', { ad_personalization: false }],
+      ['collect_iab_tcf_consent', {}],
+    ]);
+  });
+
+  it('validates the entire consent update before sending it', async () => {
+    for (const invalid of ['true', [], { adUserData: 0 }, { adPersonalization: 'false' }, { tcString: 1 }]) {
+      await expect(AppActor.instance.setAdConsent(invalid as never)).rejects.toThrow(TypeError);
+    }
+    for (const tcString of [
+      '', ' ', ' a', 'a ', 'a b', 'a\nb', 'a\u00a0b', 'a\u0085b', 'a\u200bb',
+      'a\u001cb', 'a\u001db', 'a\u001eb', 'a\u001fb', 'é'.repeat(513),
+    ]) {
+      await expect(AppActor.instance.setAdConsent({ adUserData: true, tcString })).rejects.toThrow('tcString');
+    }
+    expect(mockExecute).not.toHaveBeenCalled();
+    mockExecute.mockResolvedValue(success(null));
+    await AppActor.instance.setAdConsent({ tcString: 'é'.repeat(512) });
+    expect(mockExecute).toHaveBeenCalledWith('set_ad_consent', JSON.stringify({ tc_string: 'é'.repeat(512) }));
+  });
+
+  it('validates consent on web without dispatching or storing it', async () => {
+    (Platform as { OS: string }).OS = 'web';
+    await AppActor.instance.setAdConsent({ adUserData: false, tcString: 'abc' });
+    await AppActor.instance.collectIabTcfConsent();
+    await expect(AppActor.instance.setAdConsent({ tcString: ' ' })).rejects.toThrow('tcString');
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  it('keeps system keys reserved and allows their unprefixed custom names', async () => {
+    const attributes: Record<string, string> = {};
+    for (const key of [
+      'manufacturer', 'osBuild', 'osApiLevel', 'limitAdTracking', 'tcString', 'adUserData', 'adPersonalization',
+    ]) {
+      await expect(AppActor.instance.setAttribute('$' + key, 'custom')).rejects.toThrow();
+      attributes[key] = 'custom';
+    }
+    expect(mockExecute).not.toHaveBeenCalled();
+    mockExecute.mockResolvedValue(success(null));
+    await AppActor.instance.setAttributes(attributes);
+    expect(mockExecute).toHaveBeenCalledWith('set_attributes', JSON.stringify({ attributes }));
+  });
+
   it('round trips every wire key and sends it unchanged', async () => {
     mockExecute.mockResolvedValue(success(null));
     const expected = [
@@ -832,6 +891,17 @@ describe('AppActor React Native', () => {
       'gclid', 'gbraid', 'wbraid', 'sc_click_id',
       'sc_cookie1', 'ga_client_id', 'idfa', 'idfv',
       'gps_adid', 'app_set_id',
+      'appmetrica_profile_id',
+      'appmetrica_device_id',
+      'clevertap_object_id',
+      'clevertap_identity',
+      'mpid',
+      'appsflyer_customer_user_id',
+      'braze_id',
+      'braze_alias',
+      'cio_id',
+      'fire_adid',
+      'android_id',
     ];
     expect(Object.values(AppActorIntegrationIdentifier)).toEqual(expected);
     for (const [name, wire] of Object.entries(AppActorIntegrationIdentifier)) {
@@ -848,15 +918,18 @@ describe('AppActor React Native', () => {
       'app://open?ttclid=&gclid=%0A&fbclid=%ZZ&gbraid=' + 'x'.repeat(256) + '#?gclid=x'
     );
     expect(mockExecute).not.toHaveBeenCalled();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1789123456789);
     await AppActor.instance.collectAttributionFromUrl(
-      'app://open?ttclid=t&gclid=g&gclid=later&gbraid=b&wbraid=w&fbclid=f' +
+      'app://open?ttclid=t&gclid=g&gclid=later&gbraid=b&wbraid=w&fbclid=f&fbclid=later&fbc=ignored' +
         '&utm_source=shop&utm_medium=cpc&utm_campaign=Big+Sale&utm_term=caf%C3%A9&utm_content=ad&utm_id=42&ip=ignored'
     );
+    clock.mockRestore();
     expect(mockExecute.mock.calls.map(([method, json]) => [method, JSON.parse(json!)])).toEqual([
       ['set_integration_identifier', { type: 'ttclid', value: 't' }],
       ['set_integration_identifier', { type: 'gclid', value: 'g' }],
       ['set_integration_identifier', { type: 'gbraid', value: 'b' }],
       ['set_integration_identifier', { type: 'wbraid', value: 'w' }],
+      ['set_integration_identifier', { type: 'fbc', value: 'fb.1.1789123456789.f' }],
       ['update_attribution', {
         provider: 'deep_link', network: 'shop', provider_name: 'shop', source: 'shop', medium: 'cpc', campaign: 'Big Sale',
         keyword: 'café', creative: 'ad', campaign_id: '42', click_id: 't', metadata: { fbclid: 'f' },
@@ -871,12 +944,12 @@ describe('AppActor React Native', () => {
     }
     expect(mockExecute).not.toHaveBeenCalled();
     await AppActor.instance.collectAttributionFromUrl('app://x?fbclid=f&utm_campaign=yaz_kampanyası🔥');
-    expect(JSON.parse(mockExecute.mock.calls[0]![1]!)).toEqual({
+    expect(JSON.parse(mockExecute.mock.calls[1]![1]!)).toEqual({
       provider: 'deep_link', network: 'deep_link', provider_name: 'deep_link', source: 'deep_link',
       campaign: 'yaz_kampanyası🔥', click_id: 'f', metadata: { fbclid: 'f' },
     });
     await AppActor.instance.collectAttributionFromUrl('app://x?wbraid=w&gbraid=b&gclid=g&utm_source=google');
-    expect(JSON.parse(mockExecute.mock.calls[4]![1]!)).toMatchObject({
+    expect(JSON.parse(mockExecute.mock.calls[5]![1]!)).toMatchObject({
       provider: 'deep_link', network: 'google', provider_name: 'google', source: 'google', click_id: 'g',
     });
   });
@@ -891,16 +964,28 @@ describe('AppActor React Native', () => {
     const url = 'app://o?fbclid=f#'.padEnd(8192, 'x');
     await AppActor.instance.collectAttributionFromUrl(url);
     await AppActor.instance.collectAttributionFromUrl(url + 'x');
-    expect(mockExecute).toHaveBeenCalledTimes(4);
+    expect(mockExecute.mock.calls.map(([method]) => method)).toEqual([
+      'update_attribution', 'update_attribution',
+      'set_integration_identifier', 'update_attribution',
+      'set_integration_identifier', 'update_attribution',
+    ]);
   });
 
-  it('stops the rest of a link when a reset overtakes the first identifier', async () => {
-    mockExecute.mockResolvedValue(success(null));
-    const collecting = AppActor.instance.collectAttributionFromUrl('app://o?gclid=g&gbraid=b');
-    await AppActor.instance.reset();
-    await collecting;
-    expect(mockExecute.mock.calls.map(([method]) => method)).toEqual(['set_integration_identifier', 'reset']);
-  });
+  it.each(['reset', 'logIn', 'logOut', 'configure'] as const)(
+    'stops fbc and attribution when %s overtakes an earlier identifier',
+    async (action) => {
+      mockExecute.mockResolvedValue(success({ app_user_id: 'new_user' }));
+      const sdk = AppActor.instance;
+      const collecting = sdk.collectAttributionFromUrl('app://o?gclid=g&fbclid=f');
+      if (action === 'logIn') await sdk.logIn('new_user');
+      else if (action === 'configure') await sdk.configure('pk_test');
+      else await sdk[action]();
+      await collecting;
+      const expected = { reset: 'reset', logIn: 'log_in', logOut: 'log_out', configure: 'configure' };
+      expect(mockExecute.mock.calls.map(([method]) => method)).toEqual(['set_integration_identifier', expected[action]]);
+      expect(JSON.parse(mockExecute.mock.calls[0]![1])).toEqual({ type: 'gclid', value: 'g' });
+    }
+  );
 
   it('still sends other identifiers and the campaign after a failed ID and reports the error', async () => {
     mockExecute.mockResolvedValue(success(null));

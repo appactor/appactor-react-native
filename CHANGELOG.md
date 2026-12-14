@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.5
+
+- Bumped native SDK pins to iOS `AppActorPlugin 0.3.6` (`AppActor 0.3.6`, with simplified `PrivacyInfo.xcprivacy`) and Android `com.appactor:appactor-plugin:3.0.6` (`appactor-android 3.0.6`, with `INTERNET` permission and R8 Full Mode Tink rules).
+- Added 11 new `AppActorIntegrationIdentifier` keys (53 total wire keys matching iOS, Android, and API) and reserved support for the 7 new `$` system attributes.
+- Added `setAdConsent({ adUserData, adPersonalization, tcString })` (with `exactOptionalPropertyTypes` compatibility) and Android `collectIabTcfConsent()` (safe no-op on iOS).
+- Updated `fbclid -> fbc` attribution formatting to milliseconds (`fb.1.<ms>.<fbclid>`) and hardened invisible whitespace validation.
+
 ## 0.3.4
 
 - Bumped native SDK pins to iOS `AppActorPlugin 0.3.4` and Android `com.appactor:appactor-plugin:3.0.4`, resolving Android `CancellationException` bridge hangs, 3-day Play auto-refund edge cases, and iOS offline StoreKit / retry backoff issues.
