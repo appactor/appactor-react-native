@@ -157,6 +157,7 @@ jobs:
         if: env.turbo_cache_hit != 1
         run: |
           cd example
+          ruby -e 'File.write("Gemfile.lock", File.read("Gemfile.lock").sub(/\nBUNDLED WITH\n[\s\S]*\z/, "\n"))'
           bundle install
           bundle exec pod repo update --verbose
           bundle exec pod install --project-directory=ios
