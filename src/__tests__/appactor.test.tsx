@@ -6,6 +6,7 @@ import {
   it,
   jest,
 } from '@jest/globals';
+import packageJson from '../../package.json';
 
 type ExecuteFn = (
   method: string,
@@ -48,6 +49,7 @@ jest.mock('react-native', () => {
 
 import {
   AppActor,
+  appActorReactNativeVersion,
   AppActorAsaDiagnostics,
   AppActorAsaOptions,
   AppActorAttributeValue,
@@ -238,7 +240,10 @@ describe('AppActor React Native', () => {
         api_key: 'pk_test_123',
         options: {
           log_level: 'debug',
-          platform_info: { flavor: 'react-native', version: '0.3.4' },
+          platform_info: {
+            flavor: 'react-native',
+            version: appActorReactNativeVersion,
+          },
         },
       })
     );
@@ -299,7 +304,10 @@ describe('AppActor React Native', () => {
       JSON.stringify({
         api_key: 'pk_android',
         options: {
-          platform_info: { flavor: 'react-native', version: '0.3.4' },
+          platform_info: {
+            flavor: 'react-native',
+            version: appActorReactNativeVersion,
+          },
         },
       })
     );
@@ -328,7 +336,10 @@ describe('AppActor React Native', () => {
         api_key: 'pk_test_123',
         app_user_id: '',
         options: {
-          platform_info: { flavor: 'react-native', version: '0.3.4' },
+          platform_info: {
+            flavor: 'react-native',
+            version: appActorReactNativeVersion,
+          },
         },
       })
     );
@@ -763,6 +774,26 @@ describe('AppActor React Native', () => {
     expect(mockExecute).not.toHaveBeenCalled();
   });
 
+  it('keeps the version sent to native equal to package.json', () => {
+    expect(appActorReactNativeVersion).toBe(packageJson.version);
+  });
+
+  it('sends explicit nulls for undefined profile fields from JavaScript', async () => {
+    mockExecute.mockResolvedValue(success(null));
+    const sdk = AppActor.instance;
+    const missing = undefined as unknown as string;
+    await sdk.setEmail(missing);
+    await sdk.setDisplayName(missing);
+    await sdk.setPhoneNumber(missing);
+    await sdk.setPushToken(missing);
+    expect(mockExecute.mock.calls.map(([method, json]) => [method, JSON.parse(json)])).toEqual([
+      ['set_email', { email: null }],
+      ['set_display_name', { display_name: null }],
+      ['set_phone_number', { phone_number: null }],
+      ['set_push_token', { push_token: null }],
+    ]);
+  });
+
   it('routes profile helpers through the native bridge', async () => {
     mockExecute.mockResolvedValue(success(null));
 
@@ -818,7 +849,27 @@ describe('AppActor React Native', () => {
     expect(mockExecute).not.toHaveBeenCalled();
   });
 
-  it('sends only supplied consent signals and collects TCF only on Android', async () => {
+  it('rejects non-string integration inputs before calling native', async () => {
+    const sdk = AppActor.instance;
+    for (const input of [123, true, ['custom_id'], null, undefined]) {
+      const invalid = input as unknown as string;
+      const typeError = {
+        name: 'AppActorError',
+        code: AppActorError.codeValidation,
+        message: 'Integration identifier type must be a string.',
+      };
+      await expect(sdk.setCustomIntegrationIdentifier(invalid, 'abc')).rejects.toMatchObject(typeError);
+      await expect(sdk.unsetCustomIntegrationIdentifier(invalid)).rejects.toMatchObject(typeError);
+      await expect(sdk.setCustomIntegrationIdentifier('custom_id', invalid)).rejects.toMatchObject({
+        name: 'AppActorError',
+        code: AppActorError.codeValidation,
+        message: 'Integration identifier value must be a string.',
+      });
+    }
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  it('sends only supplied consent signals and collects TCF on iOS and Android', async () => {
     mockExecute.mockResolvedValue(success(null));
     const sdk = AppActor.instance;
     await sdk.setAdConsent();
@@ -826,13 +877,14 @@ describe('AppActor React Native', () => {
     await sdk.setAdConsent({});
     await sdk.setAdConsent({ adUserData: null, adPersonalization: undefined, tcString: null });
     await sdk.setAdConsent({ adUserData: undefined, adPersonalization: null, tcString: undefined });
-    await sdk.collectIabTcfConsent();
     expect(mockExecute).not.toHaveBeenCalled();
+    await sdk.collectIabTcfConsent();
     await sdk.setAdConsent({ adUserData: false, adPersonalization: true, tcString: 'abc.DEF-1' });
     (Platform as { OS: string }).OS = 'android';
     await sdk.setAdConsent({ adPersonalization: false, adUserData: null });
     await sdk.collectIabTcfConsent();
     expect(mockExecute.mock.calls.map(([method, json]) => [method, JSON.parse(json)])).toEqual([
+      ['collect_iab_tcf_consent', {}],
       ['set_ad_consent', { ad_user_data: false, ad_personalization: true, tc_string: 'abc.DEF-1' }],
       ['set_ad_consent', { ad_personalization: false }],
       ['collect_iab_tcf_consent', {}],

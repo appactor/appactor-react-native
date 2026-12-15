@@ -2,7 +2,7 @@ import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import { fromByteArray } from 'base64-js';
 import { parseAttributionUrl } from './attribution-url';
 
-export const appActorReactNativeVersion = '0.3.4';
+export const appActorReactNativeVersion = '0.3.7';
 
 type JsonObject = Record<string, unknown>;
 type JsonMap<T> = Record<string, T>;
@@ -527,6 +527,12 @@ function validatePhoneNumber(phoneNumber: string): void {
 }
 
 function validateIntegrationIdentifierType(type: string): void {
+  if (typeof type !== 'string') {
+    throw new AppActorError({
+      code: AppActorError.codeValidation,
+      message: 'Integration identifier type must be a string.',
+    });
+  }
   if (!type || type.trim() !== type) {
     throw new Error(
       'Integration identifier type must not be empty or padded with whitespace.'
@@ -553,6 +559,12 @@ function validateIntegrationIdentifierType(type: string): void {
 }
 
 function validateIntegrationIdentifierValue(value: string): void {
+  if (typeof value !== 'string') {
+    throw new AppActorError({
+      code: AppActorError.codeValidation,
+      message: 'Integration identifier value must be a string.',
+    });
+  }
   if (!value || value.trim() !== value) {
     throw new Error(
       'Integration identifier value must not be empty or padded with whitespace.'
@@ -3586,12 +3598,12 @@ export class AppActor {
     if (email != null) {
       validateEmail(email);
     }
-    await execute(METHOD_NAMES.setEmail, { email });
+    await execute(METHOD_NAMES.setEmail, { email: email ?? null });
   }
 
   async setDisplayName(displayName: string | null): Promise<void> {
     await execute(METHOD_NAMES.setDisplayName, {
-      display_name: displayName,
+      display_name: displayName ?? null,
     });
   }
 
@@ -3600,13 +3612,13 @@ export class AppActor {
       validatePhoneNumber(phoneNumber);
     }
     await execute(METHOD_NAMES.setPhoneNumber, {
-      phone_number: phoneNumber,
+      phone_number: phoneNumber ?? null,
     });
   }
 
   async setPushToken(pushToken: string | null): Promise<void> {
     await execute(METHOD_NAMES.setPushToken, {
-      push_token: pushToken,
+      push_token: pushToken ?? null,
     });
   }
 
@@ -3620,9 +3632,10 @@ export class AppActor {
     await execute(METHOD_NAMES.setAdConsent, payload);
   }
 
-  /** Read IABTCF_TCString once from Android preferences. No-op elsewhere. */
+  /** Read IABTCF_TCString once from iOS or Android preferences. */
   async collectIabTcfConsent(): Promise<void> {
-    if (Platform.OS !== 'android') return;
+    const platform = Platform.OS;
+    if (platform !== 'android' && platform !== 'ios') return;
     await execute(METHOD_NAMES.collectIabTcfConsent);
   }
 
@@ -3647,7 +3660,7 @@ export class AppActor {
     type: AppActorIntegrationIdentifier | string,
     value: string
   ): Promise<void> {
-    validateIntegrationIdentifierType(String(type));
+    validateIntegrationIdentifierType(type);
     validateIntegrationIdentifierValue(value);
     await execute(METHOD_NAMES.setIntegrationIdentifier, {
       type,
@@ -3658,7 +3671,7 @@ export class AppActor {
   async unsetCustomIntegrationIdentifier(
     type: AppActorIntegrationIdentifier | string
   ): Promise<void> {
-    validateIntegrationIdentifierType(String(type));
+    validateIntegrationIdentifierType(type);
     await execute(METHOD_NAMES.setIntegrationIdentifier, {
       type,
       value: null,
