@@ -1,9 +1,9 @@
 PODS:
-  - AppActor (0.3.6)
-  - AppActorPlugin (0.3.6):
-    - AppActor (= 0.3.6)
-  - AppactorReactNative (0.3.5):
-    - AppActorPlugin (= 0.3.6)
+  - AppActor (0.3.7)
+  - AppActorPlugin (0.3.7):
+    - AppActor (= 0.3.7)
+  - AppactorReactNative (0.3.6):
+    - AppActorPlugin (= 0.3.7)
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1816,8 +1816,8 @@ PODS:
   - Yoga (0.0.0)
 
 DEPENDENCIES:
-  - AppActor (from `https://github.com/appactor/appactor-ios.git`, tag `0.3.6`)
-  - AppActorPlugin (from `https://github.com/appactor/appactor-ios.git`, tag `0.3.6`)
+  - AppActor (from `https://github.com/appactor/appactor-ios.git`, tag `0.3.7`)
+  - AppActorPlugin (from `https://github.com/appactor/appactor-ios.git`, tag `0.3.7`)
   - AppactorReactNative (from `../node_modules/appactor-react-native`)
   - FBLazyVector (from `../node_modules/react-native/Libraries/FBLazyVector`)
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
@@ -1898,10 +1898,10 @@ DEPENDENCIES:
 EXTERNAL SOURCES:
   AppActor:
     :git: https://github.com/appactor/appactor-ios.git
-    :tag: 0.3.6
+    :tag: 0.3.7
   AppActorPlugin:
     :git: https://github.com/appactor/appactor-ios.git
-    :tag: 0.3.6
+    :tag: 0.3.7
   AppactorReactNative:
     :path: "../node_modules/appactor-react-native"
   FBLazyVector:
@@ -2057,15 +2057,15 @@ EXTERNAL SOURCES:
 CHECKOUT OPTIONS:
   AppActor:
     :git: https://github.com/appactor/appactor-ios.git
-    :tag: 0.3.6
+    :tag: 0.3.7
   AppActorPlugin:
     :git: https://github.com/appactor/appactor-ios.git
-    :tag: 0.3.6
+    :tag: 0.3.7
 
 SPEC CHECKSUMS:
-  AppActor: c1826cf33a38d31a43455f4165b7ded216eafd84
-  AppActorPlugin: 52d095c16d54c7b6099721b55d6e29b6bfe049e8
-  AppactorReactNative: d381d413166c309a347afdcae605985b328d21fe
+  AppActor: 806c725700863809869e4113aceaa10ce6ad93f8
+  AppActorPlugin: 27ba2ecab82ca4d7b2aaac4bcc1e4676deeab306
+  AppactorReactNative: a9ec4a0117124038dc6ad03c08cf3aec62154474
   FBLazyVector: 24e62c765683b8d89006a88a2c8f5cf019f0074d
   hermes-engine: 33b56b2e06141379c6de91b65f584f7627b0b444
   RCTDeprecation: a4c521821fab57cbb125b36effe84d897d0dfa12
@@ -2141,6 +2141,6 @@ SPEC CHECKSUMS:
   ReactNativeDependencies: 89b3426519883e2d529c56479a990b37aab39aab
   Yoga: 77dfa8673de2874e1855002ae59c68b8be9b007b
 
-PODFILE CHECKSUM: 4ba065d0d24df4d056e4fb783baef825e11630a9
+PODFILE CHECKSUM: 7ed42067f7097c71d1b09c318d83d1dddadc27ec
 
 COCOAPODS: 1.16.2

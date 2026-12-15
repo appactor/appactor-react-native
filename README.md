@@ -8,8 +8,8 @@ This package mirrors the current AppActor Flutter SDK surface as closely as poss
 - iOS `16.0+`
 - Android `minSdk 26`
 - Native dependencies:
-  - iOS `AppActorPlugin 0.3.6`
-  - Android `com.appactor:appactor-plugin:3.0.6`
+  - iOS `AppActorPlugin 0.3.7`
+  - Android `com.appactor:appactor-plugin:3.0.7`
 
 ## Installation
 
@@ -25,11 +25,11 @@ yarn add appactor-react-native
 
 ### iOS
 
-CocoaPods Trunk became read-only on December 2, 2026, so resolve `AppActor` and `AppActorPlugin` (`0.3.6`) directly from GitHub in your app's `ios/Podfile`:
+CocoaPods Trunk became read-only on December 2, 2026, so resolve `AppActor` and `AppActorPlugin` (`0.3.7`) directly from GitHub in your app's `ios/Podfile`:
 
 ```ruby
-pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.6'
-pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.6'
+pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.7'
+pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.7'
 ```
 
 After installing JS dependencies, install the pods:
@@ -217,7 +217,7 @@ More detail:
 
 ### Advertising consent
 
-Requires iOS `AppActorPlugin` 0.3.5+ and Android `appactor-plugin` 3.0.5+ (bundled by default in `0.3.5` via iOS `0.3.6` and Android `3.0.6`).
+Requires iOS `AppActorPlugin` 0.3.5+ and Android `appactor-plugin` 3.0.5+ (bundled by default in `0.3.6` via iOS `0.3.7` and Android `3.0.7`).
 
 ```ts
 await AppActor.instance.setAdConsent({ adUserData: false, adPersonalization: false });
