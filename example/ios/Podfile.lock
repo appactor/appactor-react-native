@@ -2063,9 +2063,9 @@ CHECKOUT OPTIONS:
     :tag: 0.4.0
 
 SPEC CHECKSUMS:
-  AppActor: 21f1b0eb8cf9c56175d6ba626f0b02bd23351494
-  AppActorPlugin: 41d3123eb58c83316cc79227da601a0ff27396f9
-  AppactorReactNative: 5bfb3be417bc561ca69abb1e6c7ca7a5d7187b79
+  AppActor: 6d5210f4efd20c2fddf15cc338b627c6b5f31625
+  AppActorPlugin: 903d744349dae4e5657606f8a6edcb44e48f6c91
+  AppactorReactNative: b00eb1297b005c6fd977ec33686d3cf79cf93811
   FBLazyVector: 24e62c765683b8d89006a88a2c8f5cf019f0074d
   hermes-engine: 33b56b2e06141379c6de91b65f584f7627b0b444
   RCTDeprecation: a4c521821fab57cbb125b36effe84d897d0dfa12
