@@ -13,9 +13,6 @@ export {
   AppActorConfigValueType,
   AppActorStoreCapability,
   AppActorSubscriptionReplacementMode,
-  AppActorIntegrationIdentifier,
-  AppActorAttributionProvider,
-  AppActorAttributionStatus,
   AppActorPurchaseStatus,
   AppActorSubscriptionPeriodUnit,
   AppActorSubscriptionOfferType,
@@ -44,12 +41,6 @@ export {
   appActorStoreCapabilityFromString,
   appActorSubscriptionReplacementModeWireValue,
   appActorSubscriptionReplacementModeFromString,
-  appActorIntegrationIdentifierWireValue,
-  appActorIntegrationIdentifierFromString,
-  appActorAttributionProviderWireValue,
-  appActorAttributionProviderFromString,
-  appActorAttributionStatusWireValue,
-  appActorAttributionStatusFromString,
   appActorPurchaseStatusWireValue,
   appActorPurchaseStatusFromString,
   appActorVerificationResultWireValue,
@@ -80,10 +71,7 @@ export {
 export { type AppActorApiKey } from './bridge';
 export {
   type AppActorKeyValueInput,
-  type AppActorAdConsent,
   AppActorAttributeValue,
-  type AppActorAttributionOptions,
-  AppActorAttribution,
 } from './attributes';
 export {
   AppActorReceiptPipelineEvent,

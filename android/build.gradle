@@ -74,6 +74,8 @@ repositories {
 
 dependencies {
   testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0'
+  testImplementation 'org.mockito:mockito-core:5.14.2'
   implementation 'com.facebook.react:react-android'
-  implementation 'com.appactor:appactor-plugin:3.0.11'
+  implementation 'com.appactor:appactor-plugin:4.0.0'
 }

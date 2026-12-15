@@ -11,8 +11,6 @@ import {
 } from 'react-native';
 import {
   AppActor,
-  AppActorAttribution,
-  AppActorAttributionProvider,
   AppActorPurchaseIntent,
   AppActorLogLevel,
   AppActorOptions,
@@ -133,7 +131,6 @@ export default function App() {
     await AppActor.instance.configure(EXAMPLE_API_KEY, {
       options: new AppActorOptions(AppActorLogLevel.Debug),
     });
-    await AppActor.instance.enableInstallReferrer();
     const version = await AppActor.instance.sdkVersion();
     setSdkVersion(version);
     setReady(true);
@@ -253,21 +250,6 @@ export default function App() {
     addLog(
       `identity: ${nextAppUserId ?? 'anonymous'} (${nextIsAnonymous ? 'anonymous' : 'identified'})`
     );
-  }
-
-  async function sendAttribution(): Promise<void> {
-    await AppActor.instance.updateAttribution(
-      new AppActorAttribution({
-        provider: AppActorAttributionProvider.Custom,
-        providerOverride: 'example_campaigns',
-        campaign: 'spring_sale',
-        source: 'react_native_example',
-        metadata: {
-          screen: 'example_home',
-        },
-      })
-    );
-    addLog('attribution updated');
   }
 
   async function fetchRemoteConfigs(): Promise<void> {
@@ -441,16 +423,6 @@ export default function App() {
           />
           <Value label="App User ID" value={appUserId ?? 'none'} />
           <Value label="Anonymous" value={isAnonymous ?? 'unknown'} />
-        </Section>
-
-        <Section title="Attribution">
-          <Action
-            label="Send Demo Attribution"
-            onPress={() => safely('Attribution', sendAttribution)}
-          />
-          <Text style={styles.empty}>
-            Sends a demo attribution update via updateAttribution().
-          </Text>
         </Section>
 
         <Section title="Commerce">

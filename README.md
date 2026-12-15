@@ -8,8 +8,8 @@ This package mirrors the current AppActor Flutter SDK surface as closely as poss
 - iOS `16.0+`
 - Android `minSdk 26`
 - Native dependencies:
-  - iOS `AppActorPlugin 0.3.10`
-  - Android `com.appactor:appactor-plugin:3.0.11`
+  - iOS `AppActorPlugin 0.4.0`
+  - Android `com.appactor:appactor-plugin:4.0.0`
 
 ## Installation
 
@@ -25,11 +25,11 @@ yarn add appactor-react-native
 
 ### iOS
 
-CocoaPods Trunk became read-only on December 2, 2026, so resolve `AppActor` and `AppActorPlugin` (`0.3.10`) directly from GitHub in your app's `ios/Podfile`:
+CocoaPods Trunk became read-only on December 2, 2026, so resolve `AppActor` and `AppActorPlugin` (`0.4.0`) directly from GitHub in your app's `ios/Podfile`:
 
 ```ruby
-pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.10'
-pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.3.10'
+pod 'AppActor', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.4.0'
+pod 'AppActorPlugin', :git => 'https://github.com/appactor/appactor-ios.git', :tag => '0.4.0'
 ```
 
 After installing JS dependencies, install the pods:
@@ -68,8 +68,6 @@ await AppActor.instance.configure('pk_YOUR_PUBLIC_API_KEY', {
   appUserId: 'user_123',
   options: new AppActorOptions(AppActorLogLevel.Debug),
 });
-
-await AppActor.instance.enableInstallReferrer();
 
 const offerings = await AppActor.instance.getOfferings();
 const monthly = offerings.current!.monthly!;
@@ -130,7 +128,7 @@ const title = (await AppActor.instance.getExperiment('onboarding_flow')).get('ti
 The React Native SDK exposes the same major surfaces as Flutter:
 
 - Lifecycle:
-  `enableSearchAdsTracking()`, `configure()`, `reset()`, `sdkVersion()`, `setLogLevel()`, `enableInstallReferrer()`
+  `enableSearchAdsTracking()`, `configure()`, `reset()`, `sdkVersion()`, `setLogLevel()`
 - Identity:
   `logIn()`, `logOut()`, `getAppUserId()`, `getIsAnonymous()`
 - Commerce:
@@ -138,9 +136,7 @@ The React Native SDK exposes the same major surfaces as Flutter:
 - Data and cache:
   `getCustomerInfo()`, `getOfferings()`, `getOffering()`, `getCachedOfferings()`, `getCachedRemoteConfigs()`, `getCachedCustomerInfo()`, `activeEntitlementKeysOffline()`, `getStorefront()`, `getStoreCapabilities()`
 - Customer data:
-  `setAttributes()`, `setAttribute()`, `unsetAttribute()`, `setEmail()`, `setDisplayName()`, `setPhoneNumber()`, `setPushToken()`, `setAdConsent()`, `collectIabTcfConsent()`, `collectDeviceIdentifiers()`
-- Attribution and integrations:
-  `setIntegrationIdentifier()`, `unsetIntegrationIdentifier()`, `setCustomIntegrationIdentifier()`, `unsetCustomIntegrationIdentifier()`, `updateAttribution()`, `collectAttributionFromUrl()`
+  `setAttributes()`, `setAttribute()`, `unsetAttribute()`, `setEmail()`, `setDisplayName()`, `setPhoneNumber()`
 - Remote config and experiments:
   `getRemoteConfigs()`, `getExperiment()`, `getExperimentAssignment()`, `getRemoteConfig()`, `getRemoteConfigBool()`, `getRemoteConfigString()`, `getRemoteConfigNumber()`, `getRemoteConfigInt()`
 - iOS-only helpers:
@@ -169,10 +165,7 @@ Use `setAttribute()` and `setAttributes()` only for developer-defined custom key
 ```ts
 import {
   AppActor,
-  AppActorAttribution,
-  AppActorAttributionProvider,
   AppActorAttributeValue,
-  AppActorIntegrationIdentifier,
 } from 'appactor-react-native';
 
 await AppActor.instance.setAttributes({
@@ -190,16 +183,7 @@ await AppActor.instance.setAttributes(
 
 await AppActor.instance.setEmail('user@example.com');
 await AppActor.instance.setDisplayName('Ada Lovelace');
-await AppActor.instance.setIntegrationIdentifier(
-  AppActorIntegrationIdentifier.AppsFlyerId,
-  'af-user-123'
-);
-await AppActor.instance.updateAttribution(
-  new AppActorAttribution({
-    provider: AppActorAttributionProvider.Adjust,
-    campaign: 'spring_sale',
-  })
-);
+await AppActor.instance.setPhoneNumber('+15551234567');
 ```
 
 Important validation rules:
@@ -214,52 +198,6 @@ Important validation rules:
 More detail:
 
 - [Customer attributes and profile context](docs/customer-attributes.md)
-
-### Advertising consent
-
-Requires iOS `AppActorPlugin` 0.3.5+ and Android `appactor-plugin` 3.0.5+ (bundled by default in `0.3.8` via iOS `0.3.10` and Android `3.0.11`).
-
-```ts
-await AppActor.instance.setAdConsent({ adUserData: false, adPersonalization: false });
-await AppActor.instance.collectIabTcfConsent();
-```
-
-Pass the user's Google DMA choices and optional IAB TCF v2 `tcString` to
-`setAdConsent`. Omitted or null fields stay unchanged. A TC string must
-contain 1–1024 UTF-8 bytes and no whitespace. On iOS and Android,
-`collectIabTcfConsent()` reads `IABTCF_TCString` from default preferences
-once per call. With AppActorPlugin 0.3.7, the iOS bridge forwards the TC
-string through `setAdConsent`. Newer plugins can read it directly.
-On web, both methods skip storage and transmission. Input validation still applies.
-
-### Campaign links and integration IDs
-
-Pass a trusted incoming link to `await AppActor.instance.collectAttributionFromUrl(url)` after consent.
-The helper reads only the query. It saves `ttclid`, `gclid`, `gbraid` and
-`wbraid` as integration IDs. The first available ID in that order, then
-`fbclid`, becomes `click_id`. The raw `fbclid` is kept in attribution
-metadata. A valid `fbclid` also creates one `fbc` integration ID in the
-format `fb.1.<timestampMs>.<fbclid>` using Unix time in milliseconds.
-
-`utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` and
-`utm_id` map to source, medium, campaign, keyword, creative and campaign ID.
-The provider is `deep_link`. The first valid `utm_source` sets `source`,
-`network` and `provider_name`, with `deep_link` as the fallback. The first
-valid value wins per key. Empty values, control characters, zero-width spaces,
-byte order marks and oversized values are skipped. Limits in UTF-16 units
-are 8192 per link, 64 for source, 120 for campaign ID and 255 for other
-values. No full URL or IP is sent.
-
-`AppActorIntegrationIdentifier` supports 53 keys. `OneSignalPlayerId` still sends
-`onesignal_id`. Use `OneSignalExternalId` for `onesignal_external_id`.
-Await link collection before switching users. A reset, login, logout or new
-configuration on this instance stops the remaining writes. If an ID write
-fails, the helper still attempts the other IDs and campaign for the same
-user and reports the error. The helper works with the current native pins.
-Additional device IDs from `collectDeviceIdentifiers()` require iOS
-`AppActorPlugin 0.3.3+` and Android `com.appactor:appactor-plugin:3.0.3+`. On iOS, IDFA requires existing ATT authorization
-and host-loaded AppTrackingTransparency and AdSupport. On Android, GAID and
-App Set ID require their respective optional Play Services libraries.
 
 ## Event Streams
 
@@ -309,7 +247,6 @@ Intents that arrive while no `onPurchaseIntent` listener exists, for example dur
 
 - `configure()` is non-blocking: it initializes local SDK state immediately and performs initial backend sync asynchronously so app startup is never blocked on the network.
 - Call `enableSearchAdsTracking()` before `configure()` if you use Apple Search Ads attribution.
-- Call `enableInstallReferrer()` after `configure()` on Android if you want Google Play Install Referrer collection.
 - `purchasePackage()` returns `AppActorPurchaseStatus.Queued` (`result.isQueued`) when the store transaction succeeded locally while backend receipt submission was queued for retry; `result.purchaseInfo?.quantity` reflects the purchased quantity (default `1`).
 - `getAppUserId()` returns `null` before configure, and `getIsAnonymous()` returns `true`.
 - iOS-only APIs throw on non-iOS platforms.
@@ -323,7 +260,6 @@ The repo includes a real example app in [`example/`](example) that exercises:
 - auto-bootstrap configure, reset, and full snapshot refresh
 - sdk version and identity reads
 - login and logout
-- attribution update via `updateAttribution()`
 - offerings and customer fetches
 - structured customer/offering/config/ASA summaries plus raw JSON inspection
 - restore, sync, quiet sync, and queue drain

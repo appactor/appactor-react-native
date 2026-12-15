@@ -15,13 +15,13 @@ jest.mock('react-native', () => {
 });
 
 it('prefers the generated TurboModule over the legacy module', async () => {
-  const url = 'app://open?gclid=g&fbclid=f';
-  await AppActor.instance.collectAttributionFromUrl(url);
+  const email = 'user@example.com';
+  await AppActor.instance.setEmail(email);
   expect(TurboModuleRegistry.get).toHaveBeenCalledWith('AppactorReactNative');
   expect(mockTurboExecute).toHaveBeenCalledTimes(1);
   expect(mockTurboExecute).toHaveBeenCalledWith(
-    'collect_attribution_from_url',
-    JSON.stringify({ url })
+    'set_email',
+    JSON.stringify({ email })
   );
   expect(NativeModules.AppactorReactNative.execute).not.toHaveBeenCalled();
 });
