@@ -1,8 +1,4 @@
 import {
-  AppActorAttributionProvider,
-  AppActorAttributionStatus,
-  AppActorError,
-  asString,
   byteLength,
   isIterable,
   isRecord,
@@ -53,55 +49,13 @@ export function validateCustomKey(key: string): void {
     throw new Error('Custom attribute keys cannot start with "appactor.".');
   }
   if (key.toLowerCase().startsWith('integration.')) {
-    throw new Error(
-      'Integration identifiers must use setIntegrationIdentifier().'
-    );
+    throw new Error('Custom attribute keys cannot start with "integration.".');
   }
   if (LEGACY_PROFILE_CURRENT_ALIASES.has(key)) {
     throw new Error(
       'Profile context fields are reserved for AppActor automatic profile context.'
     );
   }
-}
-
-export type AppActorAdConsent = {
-  /** Google DMA consent for sending user data for advertising. */
-  adUserData?: boolean | null | undefined;
-  /** Google DMA consent for personalized advertising. */
-  adPersonalization?: boolean | null | undefined;
-  /** IAB TCF string, 1–1024 UTF-8 bytes without whitespace. */
-  tcString?: string | null | undefined;
-};
-
-export function adConsentPayload(options?: AppActorAdConsent | null): JsonObject | null {
-  if (options == null) return null;
-  if (!isRecord(options)) throw new TypeError('Expected an ad consent object.');
-  const { adUserData, adPersonalization, tcString } = options;
-  if (adUserData != null && typeof adUserData !== 'boolean') {
-    throw new TypeError('adUserData must be a boolean.');
-  }
-  if (adPersonalization != null && typeof adPersonalization !== 'boolean') {
-    throw new TypeError('adPersonalization must be a boolean.');
-  }
-  if (tcString != null) {
-    if (typeof tcString !== 'string') throw new TypeError('tcString must be a string.');
-    // Include Foundation's zero-width space and Kotlin's ASCII separators.
-    if (
-      !tcString ||
-      tcString.length > 1024 ||
-      /[\s\u0085\u200b]/.test(tcString) ||
-      Array.from(tcString).some((char) => char >= '\u001c' && char <= '\u001f') ||
-      byteLength(tcString) > 1024
-    ) {
-      throw new Error('tcString must be 1–1024 UTF-8 bytes without whitespace.');
-    }
-  }
-  if (adUserData == null && adPersonalization == null && tcString == null) return null;
-  return {
-    ...(adUserData != null ? { ad_user_data: adUserData } : {}),
-    ...(adPersonalization != null ? { ad_personalization: adPersonalization } : {}),
-    ...(tcString != null ? { tc_string: tcString } : {}),
-  };
 }
 
 export function validateEmail(email: string): void {
@@ -130,93 +84,6 @@ export function validatePhoneNumber(phoneNumber: string): void {
   ) {
     throw new Error('Phone number must be valid.');
   }
-}
-
-export function validateIntegrationIdentifierType(type: string): void {
-  if (typeof type !== 'string') {
-    throw new AppActorError({
-      code: AppActorError.codeValidation,
-      message: 'Integration identifier type must be a string.',
-    });
-  }
-  if (!type || type.trim() !== type) {
-    throw new Error(
-      'Integration identifier type must not be empty or padded with whitespace.'
-    );
-  }
-  if (type.length > 64) {
-    throw new Error(
-      'Integration identifier type can contain at most 64 characters.'
-    );
-  }
-  if (!/^[A-Za-z0-9_.:-]+$/.test(type)) {
-    throw new Error(
-      'Integration identifier type may only contain letters, numbers, underscore, dot, colon, or dash.'
-    );
-  }
-  if (type.startsWith('$')) {
-    throw new Error('Integration identifier type cannot start with "$".');
-  }
-  if (type.toLowerCase().startsWith('appactor.')) {
-    throw new Error(
-      'Integration identifier type cannot start with "appactor.".'
-    );
-  }
-}
-
-export function validateIntegrationIdentifierValue(value: string): void {
-  if (typeof value !== 'string') {
-    throw new AppActorError({
-      code: AppActorError.codeValidation,
-      message: 'Integration identifier value must be a string.',
-    });
-  }
-  if (!value || value.trim() !== value) {
-    throw new Error(
-      'Integration identifier value must not be empty or padded with whitespace.'
-    );
-  }
-  if (byteLength(value) > 1024) {
-    throw new Error('Integration identifier value must be at most 1024 bytes.');
-  }
-}
-
-function validateAttributionProvider(provider?: string | null): void {
-  if (provider == null) {
-    return;
-  }
-  if (!provider || provider.trim() !== provider) {
-    throw new Error(
-      'Attribution provider must not be empty or padded with whitespace.'
-    );
-  }
-  if (byteLength(provider) > 64) {
-    throw new Error('Attribution provider must be at most 64 bytes.');
-  }
-}
-
-function validateAttributionString(
-  field: string,
-  value?: string | null
-): void {
-  if (value == null) {
-    return;
-  }
-  if (!value || value.trim() !== value) {
-    throw new Error(
-      `Attribution field "${field}" must not be empty or padded with whitespace.`
-    );
-  }
-  if (byteLength(value) > 1024) {
-    throw new Error(
-      `Attribution field "${field}" must be at most 1024 bytes.`
-    );
-  }
-}
-
-function validateMetadataKey(key: string): string {
-  validateCustomKey(key);
-  return key;
 }
 
 function entriesFromInput<T>(
@@ -316,15 +183,6 @@ export function normalizeAttributes(
   );
 }
 
-function normalizeMetadata(metadata: AppActorKeyValueInput): JsonObject {
-  return Object.fromEntries(
-    entriesFromInput(metadata, 'metadata').map(([key, value]) => [
-      validateMetadataKey(key),
-      normalizeAttributeValue(value, `metadata[${key}]`),
-    ])
-  );
-}
-
 export class AppActorAttributeValue {
   private constructor(
     public readonly value: unknown,
@@ -364,154 +222,5 @@ export class AppActorAttributeValue {
       return { value: this.value, valueType: this.valueType };
     }
     return normalizeAttributeValue(this.value);
-  }
-}
-
-export interface AppActorAttributionOptions {
-  provider: AppActorAttributionProvider;
-  providerOverride?: string;
-  status?: AppActorAttributionStatus;
-  providerName?: string;
-  campaignId?: string;
-  campaignName?: string;
-  adGroupId?: string;
-  adGroupName?: string;
-  adId?: string;
-  adName?: string;
-  creativeId?: string;
-  creativeName?: string;
-  keywordId?: string;
-  keyword?: string;
-  network?: string;
-  source?: string;
-  medium?: string;
-  campaign?: string;
-  adGroup?: string;
-  ad?: string;
-  creative?: string;
-  clickId?: string;
-  attributedAt?: Date;
-  metadata?: AppActorKeyValueInput;
-}
-
-export class AppActorAttribution {
-  readonly provider: AppActorAttributionProvider;
-  readonly providerOverride?: string;
-  readonly status?: AppActorAttributionStatus;
-  readonly providerName?: string;
-  readonly campaignId?: string;
-  readonly campaignName?: string;
-  readonly adGroupId?: string;
-  readonly adGroupName?: string;
-  readonly adId?: string;
-  readonly adName?: string;
-  readonly creativeId?: string;
-  readonly creativeName?: string;
-  readonly keywordId?: string;
-  readonly keyword?: string;
-  readonly network?: string;
-  readonly source?: string;
-  readonly medium?: string;
-  readonly campaign?: string;
-  readonly adGroup?: string;
-  readonly ad?: string;
-  readonly creative?: string;
-  readonly clickId?: string;
-  readonly attributedAt?: Date;
-  readonly metadata: AppActorKeyValueInput;
-
-  constructor(options: AppActorAttributionOptions) {
-    this.provider = options.provider;
-    this.providerOverride = asString(options.providerOverride);
-    this.status = options.status;
-    this.providerName = asString(options.providerName);
-    this.campaignId = asString(options.campaignId);
-    this.campaignName = asString(options.campaignName);
-    this.adGroupId = asString(options.adGroupId);
-    this.adGroupName = asString(options.adGroupName);
-    this.adId = asString(options.adId);
-    this.adName = asString(options.adName);
-    this.creativeId = asString(options.creativeId);
-    this.creativeName = asString(options.creativeName);
-    this.keywordId = asString(options.keywordId);
-    this.keyword = asString(options.keyword);
-    this.network = asString(options.network);
-    this.source = asString(options.source);
-    this.medium = asString(options.medium);
-    this.campaign = asString(options.campaign);
-    this.adGroup = asString(options.adGroup);
-    this.ad = asString(options.ad);
-    this.creative = asString(options.creative);
-    this.clickId = asString(options.clickId);
-    this.attributedAt =
-      options.attributedAt instanceof Date ? options.attributedAt : undefined;
-    this.metadata = options.metadata ?? {};
-  }
-
-  static customProvider(
-    provider: string,
-    options: Omit<
-      AppActorAttributionOptions,
-      'provider' | 'providerOverride'
-    > = {}
-  ): AppActorAttribution {
-    return new AppActorAttribution({
-      provider: AppActorAttributionProvider.Custom,
-      providerOverride: provider,
-      ...options,
-    });
-  }
-
-  toJson(): JsonObject {
-    validateAttributionProvider(this.providerOverride);
-    validateAttributionString('provider_name', this.providerName);
-    validateAttributionString('campaign_id', this.campaignId);
-    validateAttributionString('campaign_name', this.campaignName);
-    validateAttributionString('ad_group_id', this.adGroupId);
-    validateAttributionString('ad_group_name', this.adGroupName);
-    validateAttributionString('ad_id', this.adId);
-    validateAttributionString('ad_name', this.adName);
-    validateAttributionString('creative_id', this.creativeId);
-    validateAttributionString('creative_name', this.creativeName);
-    validateAttributionString('keyword_id', this.keywordId);
-    validateAttributionString('keyword', this.keyword);
-    validateAttributionString('network', this.network);
-    validateAttributionString('source', this.source);
-    validateAttributionString('medium', this.medium);
-    validateAttributionString('campaign', this.campaign);
-    validateAttributionString('ad_group', this.adGroup);
-    validateAttributionString('ad', this.ad);
-    validateAttributionString('creative', this.creative);
-    validateAttributionString('click_id', this.clickId);
-
-    const metadata = normalizeMetadata(this.metadata);
-
-    return {
-      provider: this.providerOverride ?? this.provider,
-      ...(this.status ? { status: this.status } : {}),
-      ...(this.providerName ? { provider_name: this.providerName } : {}),
-      ...(this.campaignId ? { campaign_id: this.campaignId } : {}),
-      ...(this.campaignName ? { campaign_name: this.campaignName } : {}),
-      ...(this.adGroupId ? { ad_group_id: this.adGroupId } : {}),
-      ...(this.adGroupName ? { ad_group_name: this.adGroupName } : {}),
-      ...(this.adId ? { ad_id: this.adId } : {}),
-      ...(this.adName ? { ad_name: this.adName } : {}),
-      ...(this.creativeId ? { creative_id: this.creativeId } : {}),
-      ...(this.creativeName ? { creative_name: this.creativeName } : {}),
-      ...(this.keywordId ? { keyword_id: this.keywordId } : {}),
-      ...(this.keyword ? { keyword: this.keyword } : {}),
-      ...(this.network ? { network: this.network } : {}),
-      ...(this.source ? { source: this.source } : {}),
-      ...(this.medium ? { medium: this.medium } : {}),
-      ...(this.campaign ? { campaign: this.campaign } : {}),
-      ...(this.adGroup ? { ad_group: this.adGroup } : {}),
-      ...(this.ad ? { ad: this.ad } : {}),
-      ...(this.creative ? { creative: this.creative } : {}),
-      ...(this.clickId ? { click_id: this.clickId } : {}),
-      ...(this.attributedAt
-        ? { attributed_at: isoDate(this.attributedAt) }
-        : {}),
-      ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
-    };
   }
 }

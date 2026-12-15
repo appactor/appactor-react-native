@@ -110,6 +110,9 @@ jobs:
         run: |
           swiftc ios/StartupEvents.swift tests/StartupEventsTests.swift -o "$RUNNER_TEMP/events"
           "$RUNNER_TEMP/events"
+      - name: Run native bridge removed-command tests
+        if: matrix.revision == 'current'
+        run: bash tests/run-bridge-tests.sh
       - name: Install CocoaPods and validate the podspec
         working-directory: example
         run: |

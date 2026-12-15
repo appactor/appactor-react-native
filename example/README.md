@@ -26,7 +26,7 @@ const EXAMPLE_API_KEY = 'pk_YOUR_PUBLIC_API_KEY';
 
 ## Run iOS
 
-[`example/ios/Podfile`](ios/Podfile) resolves `AppActor` and `AppActorPlugin` (`0.3.10`) directly from GitHub:
+[`example/ios/Podfile`](ios/Podfile) resolves `AppActor` and `AppActorPlugin` (`0.4.0`) directly from GitHub:
 
 ```sh
 cd example/ios
@@ -49,7 +49,6 @@ yarn android
 - auto-bootstrap configure, reset, and full snapshot refresh
 - log in and log out
 - identity reads
-- attribution update via `updateAttribution()`
 - customer info refresh
 - offerings fetch
 - structured customer/offering/config/ASA summaries plus raw JSON inspection

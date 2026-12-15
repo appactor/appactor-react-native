@@ -47,7 +47,6 @@ export const METHOD_NAMES = {
   getCachedCustomerInfo: 'get_cached_customer_info',
   getRemoteConfig: 'get_remote_config',
   purchaseFromIntent: 'purchase_from_intent',
-  enableInstallReferrer: 'enable_install_referrer',
   setFallbackOfferings: 'set_fallback_offerings',
   canMakePurchases: 'can_make_purchases',
   getStorefront: 'get_storefront',
@@ -58,13 +57,6 @@ export const METHOD_NAMES = {
   setEmail: 'set_email',
   setDisplayName: 'set_display_name',
   setPhoneNumber: 'set_phone_number',
-  setPushToken: 'set_push_token',
-  setAdConsent: 'set_ad_consent',
-  collectAttributionFromUrl: 'collect_attribution_from_url',
-  collectIabTcfConsent: 'collect_iab_tcf_consent',
-  collectDeviceIdentifiers: 'collect_device_identifiers',
-  setIntegrationIdentifier: 'set_integration_identifier',
-  updateAttribution: 'update_attribution',
 } as const;
 
 const NATIVE_EVENT_NAME = 'appactor_event';

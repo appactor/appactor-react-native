@@ -13,6 +13,7 @@ class AppactorReactNativeModule(
   reactContext: ReactApplicationContext,
 ) : NativeAppActorSpec(reactContext), LifecycleEventListener {
   @Volatile private var invalidated = false
+  internal var postToUiThread: (Runnable) -> Unit = { UiThreadUtil.runOnUiThread(it) }
 
   private val eventListener = PluginEventListener { eventName, jsonPayload ->
     emitEvent(eventName, jsonPayload)
@@ -31,9 +32,9 @@ class AppactorReactNativeModule(
   override fun execute(method: String, payload: String, promise: Promise) {
     syncCurrentActivity()
     AppActorPlugin.execute(method, payload) { response ->
-      UiThreadUtil.runOnUiThread {
+      postToUiThread(Runnable {
         promise.resolve(response)
-      }
+      })
     }
   }
 

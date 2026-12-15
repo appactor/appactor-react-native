@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- **Breaking**: Remove third-party integration identifiers, ad identifiers, ad consent / IAB TCF collection, general attribution / URL attribution / Play Install Referrer collection, and provider push token forwarding.
+- Keep Apple Search Ads (`enableSearchAdsTracking()`, `getAsaDiagnostics()`, `getPendingAsaPurchaseEventCount()`, `getAsaFirstInstallOnDevice()`, `getAsaFirstInstallOnAccount()`), core purchases, subscriptions, entitlements, identity, custom attributes, and profile helpers.
+- Pin iOS `AppActorPlugin 0.4.0` and Android `com.appactor:appactor-plugin:4.0.0`.
+
 ## 0.3.8
 
 - Delegate `collectAttributionFromUrl()` natively through `collect_attribution_from_url` with automatic `1003` fallback for older native plugins.

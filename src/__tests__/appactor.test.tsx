@@ -55,12 +55,6 @@ import {
   AppActorAsaDiagnostics,
   AppActorAsaOptions,
   AppActorAttributeValue,
-  AppActorAttribution,
-  AppActorAttributionProvider,
-  AppActorAttributionStatus,
-  appActorAttributionProviderFromString,
-  appActorAttributionProviderWireValue,
-  appActorAttributionStatusFromString,
   AppActorCustomerInfo,
   AppActorDeferredPurchaseEvent,
   AppActorError,
@@ -70,8 +64,6 @@ import {
   AppActorExperiment,
   AppActorExperimentAssignment,
   AppActorExperimentTarget,
-  AppActorIntegrationIdentifier,
-  appActorIntegrationIdentifierFromString,
   AppActorLogLevel,
   AppActorOfferPaymentMode,
   appActorOfferPaymentModeFromString,
@@ -126,6 +118,7 @@ import {
   appActorVerificationResultWireValue,
   UnsupportedError,
 } from '../index';
+import { execute, METHOD_NAMES } from '../bridge';
 import { Platform } from 'react-native';
 
 // The listener the module adds at import; beforeEach empties mockNativeEventListeners, so it is
@@ -593,119 +586,13 @@ describe('AppActor React Native', () => {
     );
   });
 
-  it('accepts iterable attribution metadata entries like Map', () => {
-    const attribution = new AppActorAttribution({
-      provider: AppActorAttributionProvider.Adjust,
-      metadata: new Map<string, unknown>([
-        ['campaign_weight', 1.5],
-        ['captured_at', new Date('2026-05-16T12:00:00.000Z')],
-      ]),
-    });
-
-    expect(attribution.toJson()).toEqual({
-      provider: 'adjust',
-      metadata: {
-        campaign_weight: 1.5,
-        captured_at: {
-          value: '2026-05-16T12:00:00.000Z',
-          valueType: 'date',
-        },
-      },
-    });
-  });
-
-  it('accepts primitive iterable attribution metadata values like Set', () => {
-    const attribution = new AppActorAttribution({
-      provider: AppActorAttributionProvider.Adjust,
-      metadata: {
-        platforms: new Set(['ios', 'android']),
-      },
-    });
-
-    expect(attribution.toJson()).toEqual({
-      provider: 'adjust',
-      metadata: {
-        platforms: ['ios', 'android'],
-      },
-    });
-  });
-
-  it('accepts Flutter-style attribution init objects', () => {
-    const attribution = new AppActorAttribution({
-      provider: AppActorAttributionProvider.AppleSearchAds,
-      campaignName: 'spring_sale',
-      adGroup: 'brand_search',
-      attributedAt: new Date('2026-05-16T12:00:00.000Z'),
-      metadata: {
-        source: 'react-native',
-      },
-    });
-
-    expect(attribution.toJson()).toEqual({
-      provider: 'apple_search_ads',
-      campaign_name: 'spring_sale',
-      ad_group: 'brand_search',
-      attributed_at: '2026-05-16T12:00:00.000Z',
-      metadata: {
-        source: 'react-native',
-      },
-    });
-  });
-
-  it('routes attribution bridge calls through updateAttribution', async () => {
-    mockExecute.mockResolvedValue(success(null));
-
-    await AppActor.instance.updateAttribution(
-      new AppActorAttribution({
-        provider: AppActorAttributionProvider.Meta,
-        source: 'facebook',
-        campaign: 'spring_sale',
-        metadata: {
-          rank: 2,
-        },
-      })
-    );
-    await AppActor.instance.updateAttribution(
-      AppActorAttribution.customProvider('partner_network', {
-        adGroup: 'prospecting',
-        ad: 'video_a',
-        keyword: 'watch_faces',
-        creative: 'hero_cut',
-      })
-    );
-
-    expect(mockExecute).toHaveBeenCalledTimes(2);
-    expect(mockExecute).toHaveBeenNthCalledWith(
-      1,
-      'update_attribution',
-      JSON.stringify({
-        provider: 'meta',
-        source: 'facebook',
-        campaign: 'spring_sale',
-        metadata: {
-          rank: 2,
-        },
-      })
-    );
-    expect(mockExecute).toHaveBeenNthCalledWith(
-      2,
-      'update_attribution',
-      JSON.stringify({
-        provider: 'partner_network',
-        keyword: 'watch_faces',
-        ad_group: 'prospecting',
-        ad: 'video_a',
-        creative: 'hero_cut',
-      })
-    );
-  });
-
-  it('custom attribute keys reject reserved prefixes before native dispatch', async () => {
+  it('custom attribute keys reject reserved prefixes and aliases before native dispatch', async () => {
     const cases: Array<() => Promise<void>> = [
       () => AppActor.instance.setAttribute('', 'x'),
       () => AppActor.instance.setAttribute('$email', 'x'),
       () => AppActor.instance.setAttribute('appactor.source', 'x'),
-      () => AppActor.instance.setAttribute('integration.adjust_id', 'x'),
+      () => AppActor.instance.setAttribute('integration.external_id', 'x'),
+      () => AppActor.instance.setAttribute('attConsentStatus', 'x'),
       () => AppActor.instance.setAttribute('appVersion', 'x'),
       () => AppActor.instance.setAttribute('platform', 'x'),
       () => AppActor.instance.setAttribute('userCountry', 'x'),
@@ -738,44 +625,6 @@ describe('AppActor React Native', () => {
     expect(mockExecute).not.toHaveBeenCalled();
   });
 
-  it('attribution canonical fields and metadata keys validate before native dispatch', async () => {
-    const cases: Array<() => Promise<void>> = [
-      () =>
-        AppActor.instance.updateAttribution(
-          new AppActorAttribution({
-            provider: AppActorAttributionProvider.Custom,
-            providerName: ' facebook',
-          })
-        ),
-      () =>
-        AppActor.instance.updateAttribution(
-          new AppActorAttribution({
-            provider: AppActorAttributionProvider.Custom,
-            campaignName: 'x'.repeat(1025),
-          })
-        ),
-      () =>
-        AppActor.instance.updateAttribution(
-          new AppActorAttribution({
-            provider: AppActorAttributionProvider.Custom,
-            metadata: { 'appactor.private': 'x' },
-          })
-        ),
-      () =>
-        AppActor.instance.updateAttribution(
-          new AppActorAttribution({
-            provider: AppActorAttributionProvider.Custom,
-            metadata: { 'integration.adjust_id': 'x' },
-          })
-        ),
-    ];
-
-    for (const run of cases) {
-      await expect(run()).rejects.toThrow();
-    }
-    expect(mockExecute).not.toHaveBeenCalled();
-  });
-
   it('keeps the version sent to native equal to package.json', () => {
     expect(appActorReactNativeVersion).toBe(packageJson.version);
   });
@@ -787,12 +636,10 @@ describe('AppActor React Native', () => {
     await sdk.setEmail(missing);
     await sdk.setDisplayName(missing);
     await sdk.setPhoneNumber(missing);
-    await sdk.setPushToken(missing);
     expect(mockExecute.mock.calls.map(([method, json]) => [method, JSON.parse(json)])).toEqual([
       ['set_email', { email: null }],
       ['set_display_name', { display_name: null }],
       ['set_phone_number', { phone_number: null }],
-      ['set_push_token', { push_token: null }],
     ]);
   });
 
@@ -802,8 +649,6 @@ describe('AppActor React Native', () => {
     await AppActor.instance.setEmail('user@example.com');
     await AppActor.instance.setDisplayName('Ada Lovelace');
     await AppActor.instance.setPhoneNumber('+15551234567');
-    await AppActor.instance.setPushToken('push-token-123');
-    await AppActor.instance.collectDeviceIdentifiers();
 
     expect(
       mockExecute.mock.calls.map((call) => call[0])
@@ -811,8 +656,6 @@ describe('AppActor React Native', () => {
       'set_email',
       'set_display_name',
       'set_phone_number',
-      'set_push_token',
-      'collect_device_identifiers',
     ]);
     expect(mockExecute).toHaveBeenNthCalledWith(
       1,
@@ -829,16 +672,6 @@ describe('AppActor React Native', () => {
       'set_phone_number',
       JSON.stringify({ phone_number: '+15551234567' })
     );
-    expect(mockExecute).toHaveBeenNthCalledWith(
-      4,
-      'set_push_token',
-      JSON.stringify({ push_token: 'push-token-123' })
-    );
-    expect(mockExecute).toHaveBeenNthCalledWith(
-      5,
-      'collect_device_identifiers',
-      JSON.stringify({})
-    );
   });
 
   it('rejects invalid profile helper values before native dispatch', async () => {
@@ -851,77 +684,9 @@ describe('AppActor React Native', () => {
     expect(mockExecute).not.toHaveBeenCalled();
   });
 
-  it('rejects non-string integration inputs before calling native', async () => {
-    const sdk = AppActor.instance;
-    for (const input of [123, true, ['custom_id'], null, undefined]) {
-      const invalid = input as unknown as string;
-      const typeError = {
-        name: 'AppActorError',
-        code: AppActorError.codeValidation,
-        message: 'Integration identifier type must be a string.',
-      };
-      await expect(sdk.setCustomIntegrationIdentifier(invalid, 'abc')).rejects.toMatchObject(typeError);
-      await expect(sdk.unsetCustomIntegrationIdentifier(invalid)).rejects.toMatchObject(typeError);
-      await expect(sdk.setCustomIntegrationIdentifier('custom_id', invalid)).rejects.toMatchObject({
-        name: 'AppActorError',
-        code: AppActorError.codeValidation,
-        message: 'Integration identifier value must be a string.',
-      });
-    }
-    expect(mockExecute).not.toHaveBeenCalled();
-  });
-
-  it('sends only supplied consent signals and collects TCF on iOS and Android', async () => {
-    mockExecute.mockResolvedValue(success(null));
-    const sdk = AppActor.instance;
-    await sdk.setAdConsent();
-    await sdk.setAdConsent(null);
-    await sdk.setAdConsent({});
-    await sdk.setAdConsent({ adUserData: null, adPersonalization: undefined, tcString: null });
-    await sdk.setAdConsent({ adUserData: undefined, adPersonalization: null, tcString: undefined });
-    expect(mockExecute).not.toHaveBeenCalled();
-    await sdk.collectIabTcfConsent();
-    await sdk.setAdConsent({ adUserData: false, adPersonalization: true, tcString: 'abc.DEF-1' });
-    (Platform as { OS: string }).OS = 'android';
-    await sdk.setAdConsent({ adPersonalization: false, adUserData: null });
-    await sdk.collectIabTcfConsent();
-    expect(mockExecute.mock.calls.map(([method, json]) => [method, JSON.parse(json)])).toEqual([
-      ['collect_iab_tcf_consent', {}],
-      ['set_ad_consent', { ad_user_data: false, ad_personalization: true, tc_string: 'abc.DEF-1' }],
-      ['set_ad_consent', { ad_personalization: false }],
-      ['collect_iab_tcf_consent', {}],
-    ]);
-  });
-
-  it('validates the entire consent update before sending it', async () => {
-    for (const invalid of ['true', [], { adUserData: 0 }, { adPersonalization: 'false' }, { tcString: 1 }]) {
-      await expect(AppActor.instance.setAdConsent(invalid as never)).rejects.toThrow(TypeError);
-    }
-    for (const tcString of [
-      '', ' ', ' a', 'a ', 'a b', 'a\nb', 'a\u00a0b', 'a\u0085b', 'a\u200bb',
-      'a\u001cb', 'a\u001db', 'a\u001eb', 'a\u001fb', 'é'.repeat(513),
-    ]) {
-      await expect(AppActor.instance.setAdConsent({ adUserData: true, tcString })).rejects.toThrow('tcString');
-    }
-    expect(mockExecute).not.toHaveBeenCalled();
-    mockExecute.mockResolvedValue(success(null));
-    await AppActor.instance.setAdConsent({ tcString: 'é'.repeat(512) });
-    expect(mockExecute).toHaveBeenCalledWith('set_ad_consent', JSON.stringify({ tc_string: 'é'.repeat(512) }));
-  });
-
-  it('validates consent on web without dispatching or storing it', async () => {
-    (Platform as { OS: string }).OS = 'web';
-    await AppActor.instance.setAdConsent({ adUserData: false, tcString: 'abc' });
-    await AppActor.instance.collectIabTcfConsent();
-    await expect(AppActor.instance.setAdConsent({ tcString: ' ' })).rejects.toThrow('tcString');
-    expect(mockExecute).not.toHaveBeenCalled();
-  });
-
   it('keeps system keys reserved and allows their unprefixed custom names', async () => {
     const attributes: Record<string, string> = {};
-    for (const key of [
-      'manufacturer', 'osBuild', 'osApiLevel', 'limitAdTracking', 'tcString', 'adUserData', 'adPersonalization',
-    ]) {
+    for (const key of ['manufacturer', 'osBuild', 'osApiLevel']) {
       await expect(AppActor.instance.setAttribute('$' + key, 'custom')).rejects.toThrow();
       attributes[key] = 'custom';
     }
@@ -931,208 +696,63 @@ describe('AppActor React Native', () => {
     expect(mockExecute).toHaveBeenCalledWith('set_attributes', JSON.stringify({ attributes }));
   });
 
-  it('round trips every wire key and sends it unchanged', async () => {
-    mockExecute.mockResolvedValue(success(null));
-    const expected = contract.identifiers;
-    expect(expected).toHaveLength(53);
-    expect(Object.values(AppActorIntegrationIdentifier)).toEqual(expected);
-    for (const [name, wire] of Object.entries(AppActorIntegrationIdentifier)) {
-      expect(appActorIntegrationIdentifierFromString(wire)).toBe(wire);
-      expect(appActorIntegrationIdentifierFromString(name[0]!.toLowerCase() + name.slice(1))).toBe(wire);
-      await AppActor.instance.setIntegrationIdentifier(wire, 'id');
-      expect(mockExecute).toHaveBeenLastCalledWith(contract.identifierMethod, JSON.stringify({ type: wire, value: 'id' }));
-    }
-  });
-
-  it('matches the native router contract for null clears, TCF, URLs and plugin errors', async () => {
+  it('matches the native router contract for null clears and plugin errors', async () => {
     mockExecute.mockResolvedValue(success(null));
     const sdk = AppActor.instance;
     await sdk.setEmail(null);
     await sdk.setDisplayName(null);
     await sdk.setPhoneNumber(null);
-    await sdk.setPushToken(null);
-    await sdk.collectIabTcfConsent();
-    await sdk.collectAttributionFromUrl(contract.calls[5]!.payload.url!);
     expect(mockExecute.mock.calls.map(([method, json]) => ({ method, payload: JSON.parse(json) }))).toEqual(contract.calls);
-    for (const { code } of contract.errors) {
-      mockExecute.mockResolvedValueOnce(JSON.stringify({ error: { code, message: 'Plugin error' } }));
-      await expect(sdk.setEmail(null)).rejects.toMatchObject({ code });
-    }
-  });
-
-  it('matches native URL parsing when only the legacy bridge is available', async () => {
-    useLegacyPlugin();
-    for (const entry of contract.urls) {
+    for (const { method, payload, code } of contract.errors) {
       mockExecute.mockClear();
-      await AppActor.instance.collectAttributionFromUrl(entry.url + 'x'.repeat(entry.pad));
-      const writes = legacyCalls().filter(([method]) => method === 'update_attribution');
-      expect(writes).toHaveLength(entry.accepted ? 1 : 0);
-      if (!entry.accepted) {
-        expect(legacyCalls()).toEqual([]);
-        continue;
-      }
-      const payload = JSON.parse(writes[0]![1]);
-      expect(payload.click_id ?? null).toEqual(entry.clickId);
-      expect(payload.campaign ?? null).toEqual(entry.campaign);
+      mockExecute.mockResolvedValueOnce(JSON.stringify({ error: { code, message: 'Plugin error' } }));
+      await expect(execute(method, payload)).rejects.toMatchObject({ code });
+      expect(mockExecute).toHaveBeenCalledWith(method, JSON.stringify(payload));
     }
   });
 
-  const unknownMethod = JSON.stringify({ error: { code: 1003, message: 'Unknown method' } });
-  function useLegacyPlugin() {
-    mockExecute.mockImplementation(async (method) =>
-      method === 'collect_attribution_from_url' ? unknownMethod : success({ app_user_id: 'new_user' })
-    );
-  }
-  function legacyCalls() {
-    return mockExecute.mock.calls.filter(([method]) => method !== 'collect_attribution_from_url');
-  }
+  it('excludes removed third-party wire methods and public APIs while keeping ASA', async () => {
+    const removedWireMethods = [
+      'enable_install_referrer',
+      'set_push_token',
+      'set_ad_consent',
+      'collect_attribution_from_url',
+      'collect_iab_tcf_consent',
+      'collect_device_identifiers',
+      'set_integration_identifier',
+      'update_attribution',
+    ];
+    const removedPublicMethods = [
+      'enableInstallReferrer',
+      'setPushToken',
+      'setAdConsent',
+      'collectIabTcfConsent',
+      'collectDeviceIdentifiers',
+      'setIntegrationIdentifier',
+      'unsetIntegrationIdentifier',
+      'setCustomIntegrationIdentifier',
+      'unsetCustomIntegrationIdentifier',
+      'collectAttributionFromUrl',
+      'updateAttribution',
+    ];
 
-  it('sends the URL once and never replays an invalid request', async () => {
-    const url = 'app://open?ttclid=t&gclid=g&utm_campaign=yaz🔥';
-    mockExecute.mockResolvedValueOnce(success(null));
-    await AppActor.instance.collectAttributionFromUrl(url);
-    expect(mockExecute.mock.calls).toEqual([['collect_attribution_from_url', JSON.stringify({ url })]]);
-    mockExecute.mockResolvedValueOnce(JSON.stringify({ error: { code: 1002, message: 'Invalid' } }));
-    await expect(AppActor.instance.collectAttributionFromUrl(url)).rejects.toMatchObject({ code: 1002 });
-    expect(mockExecute).toHaveBeenCalledTimes(2);
-  });
-
-  it('dispatches only valid click IDs and campaign fields from a link', async () => {
-    useLegacyPlugin();
-    await AppActor.instance.collectAttributionFromUrl(
-      'app://open?ttclid=&gclid=%0A&fbclid=%ZZ&gbraid=' + 'x'.repeat(256) + '#?gclid=x'
-    );
-    expect(legacyCalls()).toEqual([]);
-    const clock = jest.spyOn(Date, 'now').mockReturnValue(1789123456789);
-    await AppActor.instance.collectAttributionFromUrl(
-      'app://open?ttclid=t&gclid=g&gclid=later&gbraid=b&wbraid=w&fbclid=f&fbclid=later&fbc=ignored' +
-        '&utm_source=shop&utm_medium=cpc&utm_campaign=Big+Sale&utm_term=caf%C3%A9&utm_content=ad&utm_id=42&ip=ignored'
-    );
-    clock.mockRestore();
-    expect(legacyCalls().map(([method, json]) => [method, JSON.parse(json!)])).toEqual([
-      ['set_integration_identifier', { type: 'ttclid', value: 't' }],
-      ['set_integration_identifier', { type: 'gclid', value: 'g' }],
-      ['set_integration_identifier', { type: 'gbraid', value: 'b' }],
-      ['set_integration_identifier', { type: 'wbraid', value: 'w' }],
-      ['set_integration_identifier', { type: 'fbc', value: 'fb.1.1789123456789.f' }],
-      ['update_attribution', {
-        provider: 'deep_link', network: 'shop', provider_name: 'shop', source: 'shop', medium: 'cpc', campaign: 'Big Sale',
-        keyword: 'café', creative: 'ad', campaign_id: '42', click_id: 't', metadata: { fbclid: 'f' },
-      }],
-    ]);
-  });
-
-  it('ignores malformed links and preserves raw Unicode and click priority', async () => {
-    useLegacyPlugin();
-    for (const url of [null, undefined, 'app://x#́?gclid=x', 'app://x?utm_source=%E2%80%8B&utm_medium=%EF%BB%BF']) {
-      await AppActor.instance.collectAttributionFromUrl(url as string);
+    const registeredWireMethods = Object.values(METHOD_NAMES) as string[];
+    for (const method of removedWireMethods) {
+      expect(registeredWireMethods).not.toContain(method);
+      mockExecute.mockClear();
+      mockExecute.mockResolvedValueOnce(
+        JSON.stringify({ error: { code: 1003, message: 'Unknown method' } })
+      );
+      await expect(execute(method, {})).rejects.toMatchObject({ code: 1003 });
+      expect(mockExecute).toHaveBeenCalledWith(method, '{}');
     }
-    expect(legacyCalls()).toEqual([]);
-    await AppActor.instance.collectAttributionFromUrl('app://x?fbclid=f&utm_campaign=yaz_kampanyası🔥');
-    expect(JSON.parse(legacyCalls()[1]![1]!)).toEqual({
-      provider: 'deep_link', network: 'deep_link', provider_name: 'deep_link', source: 'deep_link',
-      campaign: 'yaz_kampanyası🔥', click_id: 'f', metadata: { fbclid: 'f' },
-    });
-    await AppActor.instance.collectAttributionFromUrl('app://x?wbraid=w&gbraid=b&gclid=g&utm_source=google');
-    expect(JSON.parse(legacyCalls()[5]![1]!)).toMatchObject({
-      provider: 'deep_link', network: 'google', provider_name: 'google', source: 'google', click_id: 'g',
-    });
-  });
-
-  it('accepts exact field and link limits and skips oversized values', async () => {
-    useLegacyPlugin();
-    for (const [key, limit] of Object.entries({ utm_source: 64, utm_id: 120, fbclid: 255 })) {
-      const url = 'app://o?' + key + '=' + 'x'.repeat(limit);
-      await AppActor.instance.collectAttributionFromUrl(url);
-      await AppActor.instance.collectAttributionFromUrl(url + 'x');
+    for (const name of removedPublicMethods) {
+      expect((AppActor.instance as unknown as Record<string, unknown>)[name]).toBeUndefined();
     }
-    const url = 'app://o?fbclid=f#'.padEnd(8192, 'x');
-    await AppActor.instance.collectAttributionFromUrl(url);
-    await AppActor.instance.collectAttributionFromUrl(url + 'x');
-    expect(legacyCalls().map(([method]) => method)).toEqual([
-      'update_attribution', 'update_attribution',
-      'set_integration_identifier', 'update_attribution',
-      'set_integration_identifier', 'update_attribution',
-    ]);
-  });
-
-  it.each(['reset', 'logIn', 'logOut', 'configure'] as const)(
-    'stops fbc and attribution when %s overtakes the native URL request',
-    async (action) => {
-      useLegacyPlugin();
-      const sdk = AppActor.instance;
-      const collecting = sdk.collectAttributionFromUrl('app://o?gclid=g&fbclid=f');
-      if (action === 'logIn') await sdk.logIn('new_user');
-      else if (action === 'configure') await sdk.configure('pk_test');
-      else await sdk[action]();
-      await collecting;
-      const expected = { reset: 'reset', logIn: 'log_in', logOut: 'log_out', configure: 'configure' };
-      expect(legacyCalls().map(([method]) => method)).toEqual([expected[action]]);
-      expect(mockExecute.mock.calls[0]![0]).toBe('collect_attribution_from_url');
-    }
-  );
-
-  it('still sends other identifiers and the campaign after a failed ID and reports the error', async () => {
-    useLegacyPlugin();
-    mockExecute.mockResolvedValueOnce(unknownMethod);
-    mockExecute.mockRejectedValueOnce(new Error('bridge failure'));
-    await expect(AppActor.instance.collectAttributionFromUrl('app://o?gclid=g&gbraid=b')).rejects.toThrow();
-    expect(legacyCalls().map(([method]) => method)).toEqual([
-      'set_integration_identifier', 'set_integration_identifier', 'update_attribution',
-    ]);
-  });
-
-  it('can set and clear integration identifiers through the native bridge', async () => {
-    mockExecute.mockResolvedValue(success(null));
-
-    await AppActor.instance.setIntegrationIdentifier(
-      AppActorIntegrationIdentifier.AppsFlyerId,
-      'af-user-123'
+    expect(METHOD_NAMES.enableAppleSearchAdsTracking).toBe(
+      'enable_apple_search_ads_tracking'
     );
-    await AppActor.instance.setCustomIntegrationIdentifier(
-      'kochava_device_id',
-      'device-123'
-    );
-    await AppActor.instance.unsetIntegrationIdentifier(
-      AppActorIntegrationIdentifier.AdjustId
-    );
-    await AppActor.instance.unsetCustomIntegrationIdentifier(
-      'kochava_device_id'
-    );
-
-    expect(mockExecute).toHaveBeenCalledTimes(4);
-    expect(mockExecute).toHaveBeenNthCalledWith(
-      1,
-      'set_integration_identifier',
-      JSON.stringify({
-        type: 'appsflyer_id',
-        value: 'af-user-123',
-      })
-    );
-    expect(mockExecute).toHaveBeenNthCalledWith(
-      2,
-      'set_integration_identifier',
-      JSON.stringify({
-        type: 'kochava_device_id',
-        value: 'device-123',
-      })
-    );
-    expect(mockExecute).toHaveBeenNthCalledWith(
-      3,
-      'set_integration_identifier',
-      JSON.stringify({
-        type: 'adjust_adid',
-        value: null,
-      })
-    );
-    expect(mockExecute).toHaveBeenNthCalledWith(
-      4,
-      'set_integration_identifier',
-      JSON.stringify({
-        type: 'kochava_device_id',
-        value: null,
-      })
-    );
+    expect(typeof AppActor.instance.enableSearchAdsTracking).toBe('function');
   });
 
   it('reserves separate codes for null and malformed native responses', async () => {
@@ -1143,8 +763,8 @@ describe('AppActor React Native', () => {
 
   it('counts UTF-8 bytes and validates dates before serialization', async () => {
     mockExecute.mockResolvedValue(success(null));
-    await AppActor.instance.setIntegrationIdentifier(AppActorIntegrationIdentifier.AppsFlyerId, '😀'.repeat(256));
-    await expect(AppActor.instance.setIntegrationIdentifier(AppActorIntegrationIdentifier.AppsFlyerId, '😀'.repeat(257))).rejects.toThrow('1024 bytes');
+    await AppActor.instance.setEmail(`${'😀'.repeat(78)}@a.co`);
+    await expect(AppActor.instance.setEmail(`${'😀'.repeat(79)}@a.co`)).rejects.toThrow('Email must be valid.');
     await expect(AppActor.instance.setAttributes({ seen: new Date(NaN) })).rejects.toThrow('Invalid Date');
     expect(() => AppActorAttributeValue.dateTime(new Date(NaN))).toThrow('Invalid Date');
   });
@@ -2284,22 +1904,6 @@ describe('AppActor React Native', () => {
       appActorSubscriptionReplacementModeFromString('chargeFullPrice')
     ).toBe(AppActorSubscriptionReplacementMode.ChargeFullPrice);
     expect(appActorSubscriptionReplacementModeFromString(null)).toBeNull();
-    expect(appActorIntegrationIdentifierFromString('appsFlyerId')).toBe(
-      AppActorIntegrationIdentifier.AppsFlyerId
-    );
-    expect(appActorIntegrationIdentifierFromString(null)).toBeNull();
-    expect(
-      appActorAttributionProviderWireValue(AppActorAttributionProvider.GoogleAds)
-    ).toBe('google_ads');
-    expect(appActorAttributionProviderFromString('appleSearchAds')).toBe(
-      AppActorAttributionProvider.AppleSearchAds
-    );
-    expect(appActorAttributionProviderFromString(null)).toBeNull();
-    expect(appActorAttributionStatusFromString('nonOrganic')).toBe(
-      AppActorAttributionStatus.NonOrganic
-    );
-    expect(appActorAttributionStatusFromString('unexpected')).toBeNull();
-    expect(appActorAttributionStatusFromString(null)).toBeNull();
     expect(appActorPurchaseStatusFromString('success')).toBe(
       AppActorPurchaseStatus.Purchased
     );
@@ -2401,39 +2005,6 @@ describe('AppActor React Native', () => {
         testPackage({ offeringId: 'default' })
       )
     ).toBe(true);
-  });
-
-  it('matches Flutter validation for custom integration identifier types and values', async () => {
-    await expect(
-      AppActor.instance.setCustomIntegrationIdentifier('appactor.foo', 'abc')
-    ).rejects.toThrow(
-      'Integration identifier type cannot start with "appactor.".'
-    );
-
-    await expect(
-      AppActor.instance.setCustomIntegrationIdentifier('x'.repeat(65), 'abc')
-    ).rejects.toThrow(
-      'Integration identifier type can contain at most 64 characters.'
-    );
-
-    await expect(
-      AppActor.instance.setIntegrationIdentifier(
-        AppActorIntegrationIdentifier.BranchId,
-        '   '
-      )
-    ).rejects.toThrow(
-      'Integration identifier value must not be empty or padded with whitespace.'
-    );
-
-    await expect(
-      AppActor.instance.setIntegrationIdentifier(
-        AppActorIntegrationIdentifier.OneSignalPlayerId,
-        'x'.repeat(1025)
-      )
-    ).rejects.toThrow(
-      'Integration identifier value must be at most 1024 bytes.'
-    );
-    expect(mockExecute).not.toHaveBeenCalled();
   });
 
   it('blocks direct AppActor instantiation outside the singleton', () => {
