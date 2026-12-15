@@ -29,6 +29,11 @@ apply plugin: 'com.android.library'
 apply plugin: 'kotlin-android'
 apply plugin: 'com.facebook.react'
 
+react {
+  libraryName = "AppActorSpec"
+  codegenJavaPackageName = "com.appactor.reactnative"
+}
+
 android {
   namespace = 'com.appactor.reactnative'
   compileSdkVersion getExtOrDefault('compileSdkVersion')
@@ -70,5 +75,5 @@ repositories {
 dependencies {
   testImplementation 'junit:junit:4.13.2'
   implementation 'com.facebook.react:react-android'
-  implementation 'com.appactor:appactor-plugin:3.0.10'
+  implementation 'com.appactor:appactor-plugin:3.0.11'
 }

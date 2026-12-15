@@ -2,7 +2,7 @@ const clicks = ['ttclid', 'gclid', 'gbraid', 'wbraid', 'fbclid'];
 const utms = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id'];
 
 // Decode individual query values so one malformed escape cannot discard a valid campaign.
-// Never forward the URL, fragment, or arbitrary query parameters to the native bridge.
+// Legacy plugin fallback. Only allowlisted fields become identifiers or attribution.
 export function parseAttributionUrl(url: string) {
   if (typeof url !== 'string' || url.length > 8192 || !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(url)) return null;
   const link = url.split('#', 1)[0]!;

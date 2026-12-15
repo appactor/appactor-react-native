@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.8
+
+- Delegate `collectAttributionFromUrl()` natively through `collect_attribution_from_url` with automatic `1003` fallback for older native plugins.
+- Split the TypeScript SDK entry point into modular domain files (`types`, `bridge`, `attributes`, `purchases`, `paywall`, `appactor`) while preserving all 102 exports and public signatures, and add React Native 0.85+ New Architecture TurboModule support (`NativeAppActor` spec + codegen).
+- Add cross-SDK bridge contract tests (`contract/bridge.json`) verifying all 53 canonical integration identifiers, profile clearing, IAB TCF consent, and 22 attribution URL vectors.
+- Pin iOS `AppActorPlugin 0.3.10` (IDFA deletion HoL protection and native URL attribution bridge) and Android `com.appactor:appactor-plugin:3.0.11` (native URL attribution bridge).
+
 ## 0.3.7
 
 - Enable `collectIabTcfConsent()` on iOS and declare UserDefaults access in the privacy manifest. Keep the fallback for older native plugins.

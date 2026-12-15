@@ -6,14 +6,12 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
-import com.facebook.react.bridge.ReactContextBaseJavaModule
-import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.modules.core.DeviceEventManagerModule
 
 class AppactorReactNativeModule(
   reactContext: ReactApplicationContext,
-) : ReactContextBaseJavaModule(reactContext), LifecycleEventListener {
+) : NativeAppActorSpec(reactContext), LifecycleEventListener {
   @Volatile private var invalidated = false
 
   private val eventListener = PluginEventListener { eventName, jsonPayload ->
@@ -30,8 +28,7 @@ class AppactorReactNativeModule(
 
   override fun getName(): String = "AppactorReactNative"
 
-  @ReactMethod
-  fun execute(method: String, payload: String, promise: Promise) {
+  override fun execute(method: String, payload: String, promise: Promise) {
     syncCurrentActivity()
     AppActorPlugin.execute(method, payload) { response ->
       UiThreadUtil.runOnUiThread {
@@ -73,14 +70,12 @@ class AppactorReactNativeModule(
     super.invalidate()
   }
 
-  @ReactMethod
-  fun addListener(eventName: String) {
+  override fun addListener(eventName: String) {
     // NativeEventEmitter requires these hooks on the backing module even when
     // the actual event routing is handled through the shared device emitter.
   }
 
-  @ReactMethod
-  fun removeListeners(count: Double) {
+  override fun removeListeners(count: Double) {
     // Intentionally a no-op: AppActorPlugin manages its own native listeners.
   }
 

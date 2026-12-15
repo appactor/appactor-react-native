@@ -1,6 +1,6 @@
 {
   "name": "appactor-react-native",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": "AppActor React Native SDK — server-authoritative in-app purchase management for iOS and Android.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
@@ -86,6 +86,19 @@
     "example"
   ],
   "packageManager": "yarn@4.11.0",
+  "codegenConfig": {
+    "name": "AppActorSpec",
+    "type": "modules",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "com.appactor.reactnative"
+    },
+    "ios": {
+      "modulesProvider": {
+        "AppactorReactNative": "AppactorReactNative"
+      }
+    }
+  },
   "react-native-builder-bob": {
     "source": "src",
     "output": "lib",

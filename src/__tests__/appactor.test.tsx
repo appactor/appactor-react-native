@@ -1,3 +1,4 @@
+import contract from '../../contract/bridge.json';
 import {
   afterEach,
   beforeEach,
@@ -25,6 +26,7 @@ jest.mock('react-native', () => {
   mockNativeEventListeners = [];
 
   return {
+    TurboModuleRegistry: { get: () => null },
     NativeModules: {
       AppactorReactNative: {
         execute: mockExecute,
@@ -931,52 +933,83 @@ describe('AppActor React Native', () => {
 
   it('round trips every wire key and sends it unchanged', async () => {
     mockExecute.mockResolvedValue(success(null));
-    const expected = [
-      'appsflyer_id', 'adjust_adid', 'branch_id', 'firebase_app_instance_id',
-      'amplitude_user_id', 'amplitude_device_id', 'mixpanel_distinct_id', 'fb_anon_id',
-      'onesignal_id', 'posthog_distinct_id', 'segment_anonymous_id', 'segment_user_id',
-      'braze_external_id', 'customer_io_id', 'clevertap_id', 'mparticle_id',
-      'iterable_user_id', 'statsig_user_id', 'onesignal_external_id', 'intercom_user_id',
-      'airship_channel_id', 'airship_named_user_id', 'singular_id', 'tenjin_id',
-      'airbridge_device_id', 'kochava_device_id', 'fbp', 'fbc',
-      'fb_login_id', 'ttclid', 'ttp', 'tiktok_external_id',
-      'gclid', 'gbraid', 'wbraid', 'sc_click_id',
-      'sc_cookie1', 'ga_client_id', 'idfa', 'idfv',
-      'gps_adid', 'app_set_id',
-      'appmetrica_profile_id',
-      'appmetrica_device_id',
-      'clevertap_object_id',
-      'clevertap_identity',
-      'mpid',
-      'appsflyer_customer_user_id',
-      'braze_id',
-      'braze_alias',
-      'cio_id',
-      'fire_adid',
-      'android_id',
-    ];
+    const expected = contract.identifiers;
+    expect(expected).toHaveLength(53);
     expect(Object.values(AppActorIntegrationIdentifier)).toEqual(expected);
     for (const [name, wire] of Object.entries(AppActorIntegrationIdentifier)) {
       expect(appActorIntegrationIdentifierFromString(wire)).toBe(wire);
       expect(appActorIntegrationIdentifierFromString(name[0]!.toLowerCase() + name.slice(1))).toBe(wire);
       await AppActor.instance.setIntegrationIdentifier(wire, 'id');
-      expect(mockExecute).toHaveBeenLastCalledWith('set_integration_identifier', JSON.stringify({ type: wire, value: 'id' }));
+      expect(mockExecute).toHaveBeenLastCalledWith(contract.identifierMethod, JSON.stringify({ type: wire, value: 'id' }));
     }
   });
 
-  it('dispatches only valid click IDs and campaign fields from a link', async () => {
+  it('matches the native router contract for null clears, TCF, URLs and plugin errors', async () => {
     mockExecute.mockResolvedValue(success(null));
+    const sdk = AppActor.instance;
+    await sdk.setEmail(null);
+    await sdk.setDisplayName(null);
+    await sdk.setPhoneNumber(null);
+    await sdk.setPushToken(null);
+    await sdk.collectIabTcfConsent();
+    await sdk.collectAttributionFromUrl(contract.calls[5]!.payload.url!);
+    expect(mockExecute.mock.calls.map(([method, json]) => ({ method, payload: JSON.parse(json) }))).toEqual(contract.calls);
+    for (const { code } of contract.errors) {
+      mockExecute.mockResolvedValueOnce(JSON.stringify({ error: { code, message: 'Plugin error' } }));
+      await expect(sdk.setEmail(null)).rejects.toMatchObject({ code });
+    }
+  });
+
+  it('matches native URL parsing when only the legacy bridge is available', async () => {
+    useLegacyPlugin();
+    for (const entry of contract.urls) {
+      mockExecute.mockClear();
+      await AppActor.instance.collectAttributionFromUrl(entry.url + 'x'.repeat(entry.pad));
+      const writes = legacyCalls().filter(([method]) => method === 'update_attribution');
+      expect(writes).toHaveLength(entry.accepted ? 1 : 0);
+      if (!entry.accepted) {
+        expect(legacyCalls()).toEqual([]);
+        continue;
+      }
+      const payload = JSON.parse(writes[0]![1]);
+      expect(payload.click_id ?? null).toEqual(entry.clickId);
+      expect(payload.campaign ?? null).toEqual(entry.campaign);
+    }
+  });
+
+  const unknownMethod = JSON.stringify({ error: { code: 1003, message: 'Unknown method' } });
+  function useLegacyPlugin() {
+    mockExecute.mockImplementation(async (method) =>
+      method === 'collect_attribution_from_url' ? unknownMethod : success({ app_user_id: 'new_user' })
+    );
+  }
+  function legacyCalls() {
+    return mockExecute.mock.calls.filter(([method]) => method !== 'collect_attribution_from_url');
+  }
+
+  it('sends the URL once and never replays an invalid request', async () => {
+    const url = 'app://open?ttclid=t&gclid=g&utm_campaign=yaz🔥';
+    mockExecute.mockResolvedValueOnce(success(null));
+    await AppActor.instance.collectAttributionFromUrl(url);
+    expect(mockExecute.mock.calls).toEqual([['collect_attribution_from_url', JSON.stringify({ url })]]);
+    mockExecute.mockResolvedValueOnce(JSON.stringify({ error: { code: 1002, message: 'Invalid' } }));
+    await expect(AppActor.instance.collectAttributionFromUrl(url)).rejects.toMatchObject({ code: 1002 });
+    expect(mockExecute).toHaveBeenCalledTimes(2);
+  });
+
+  it('dispatches only valid click IDs and campaign fields from a link', async () => {
+    useLegacyPlugin();
     await AppActor.instance.collectAttributionFromUrl(
       'app://open?ttclid=&gclid=%0A&fbclid=%ZZ&gbraid=' + 'x'.repeat(256) + '#?gclid=x'
     );
-    expect(mockExecute).not.toHaveBeenCalled();
+    expect(legacyCalls()).toEqual([]);
     const clock = jest.spyOn(Date, 'now').mockReturnValue(1789123456789);
     await AppActor.instance.collectAttributionFromUrl(
       'app://open?ttclid=t&gclid=g&gclid=later&gbraid=b&wbraid=w&fbclid=f&fbclid=later&fbc=ignored' +
         '&utm_source=shop&utm_medium=cpc&utm_campaign=Big+Sale&utm_term=caf%C3%A9&utm_content=ad&utm_id=42&ip=ignored'
     );
     clock.mockRestore();
-    expect(mockExecute.mock.calls.map(([method, json]) => [method, JSON.parse(json!)])).toEqual([
+    expect(legacyCalls().map(([method, json]) => [method, JSON.parse(json!)])).toEqual([
       ['set_integration_identifier', { type: 'ttclid', value: 't' }],
       ['set_integration_identifier', { type: 'gclid', value: 'g' }],
       ['set_integration_identifier', { type: 'gbraid', value: 'b' }],
@@ -990,24 +1023,24 @@ describe('AppActor React Native', () => {
   });
 
   it('ignores malformed links and preserves raw Unicode and click priority', async () => {
-    mockExecute.mockResolvedValue(success(null));
+    useLegacyPlugin();
     for (const url of [null, undefined, 'app://x#́?gclid=x', 'app://x?utm_source=%E2%80%8B&utm_medium=%EF%BB%BF']) {
       await AppActor.instance.collectAttributionFromUrl(url as string);
     }
-    expect(mockExecute).not.toHaveBeenCalled();
+    expect(legacyCalls()).toEqual([]);
     await AppActor.instance.collectAttributionFromUrl('app://x?fbclid=f&utm_campaign=yaz_kampanyası🔥');
-    expect(JSON.parse(mockExecute.mock.calls[1]![1]!)).toEqual({
+    expect(JSON.parse(legacyCalls()[1]![1]!)).toEqual({
       provider: 'deep_link', network: 'deep_link', provider_name: 'deep_link', source: 'deep_link',
       campaign: 'yaz_kampanyası🔥', click_id: 'f', metadata: { fbclid: 'f' },
     });
     await AppActor.instance.collectAttributionFromUrl('app://x?wbraid=w&gbraid=b&gclid=g&utm_source=google');
-    expect(JSON.parse(mockExecute.mock.calls[5]![1]!)).toMatchObject({
+    expect(JSON.parse(legacyCalls()[5]![1]!)).toMatchObject({
       provider: 'deep_link', network: 'google', provider_name: 'google', source: 'google', click_id: 'g',
     });
   });
 
   it('accepts exact field and link limits and skips oversized values', async () => {
-    mockExecute.mockResolvedValue(success(null));
+    useLegacyPlugin();
     for (const [key, limit] of Object.entries({ utm_source: 64, utm_id: 120, fbclid: 255 })) {
       const url = 'app://o?' + key + '=' + 'x'.repeat(limit);
       await AppActor.instance.collectAttributionFromUrl(url);
@@ -1016,7 +1049,7 @@ describe('AppActor React Native', () => {
     const url = 'app://o?fbclid=f#'.padEnd(8192, 'x');
     await AppActor.instance.collectAttributionFromUrl(url);
     await AppActor.instance.collectAttributionFromUrl(url + 'x');
-    expect(mockExecute.mock.calls.map(([method]) => method)).toEqual([
+    expect(legacyCalls().map(([method]) => method)).toEqual([
       'update_attribution', 'update_attribution',
       'set_integration_identifier', 'update_attribution',
       'set_integration_identifier', 'update_attribution',
@@ -1024,9 +1057,9 @@ describe('AppActor React Native', () => {
   });
 
   it.each(['reset', 'logIn', 'logOut', 'configure'] as const)(
-    'stops fbc and attribution when %s overtakes an earlier identifier',
+    'stops fbc and attribution when %s overtakes the native URL request',
     async (action) => {
-      mockExecute.mockResolvedValue(success({ app_user_id: 'new_user' }));
+      useLegacyPlugin();
       const sdk = AppActor.instance;
       const collecting = sdk.collectAttributionFromUrl('app://o?gclid=g&fbclid=f');
       if (action === 'logIn') await sdk.logIn('new_user');
@@ -1034,16 +1067,17 @@ describe('AppActor React Native', () => {
       else await sdk[action]();
       await collecting;
       const expected = { reset: 'reset', logIn: 'log_in', logOut: 'log_out', configure: 'configure' };
-      expect(mockExecute.mock.calls.map(([method]) => method)).toEqual(['set_integration_identifier', expected[action]]);
-      expect(JSON.parse(mockExecute.mock.calls[0]![1])).toEqual({ type: 'gclid', value: 'g' });
+      expect(legacyCalls().map(([method]) => method)).toEqual([expected[action]]);
+      expect(mockExecute.mock.calls[0]![0]).toBe('collect_attribution_from_url');
     }
   );
 
   it('still sends other identifiers and the campaign after a failed ID and reports the error', async () => {
-    mockExecute.mockResolvedValue(success(null));
+    useLegacyPlugin();
+    mockExecute.mockResolvedValueOnce(unknownMethod);
     mockExecute.mockRejectedValueOnce(new Error('bridge failure'));
     await expect(AppActor.instance.collectAttributionFromUrl('app://o?gclid=g&gbraid=b')).rejects.toThrow();
-    expect(mockExecute.mock.calls.map(([method]) => method)).toEqual([
+    expect(legacyCalls().map(([method]) => method)).toEqual([
       'set_integration_identifier', 'set_integration_identifier', 'update_attribution',
     ]);
   });
