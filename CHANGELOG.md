@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Added Wave 8C parity models (`promotional` ownership, `non_renewing_subscription`, `grace` status alias) and contract tests.
+- Pin iOS `AppActorPlugin 0.4.2` and Android `com.appactor:appactor-plugin:4.0.2` (CDN `catalog-v1`, cold-launch disk SWR, negative experiment TTL + 24h revision lock, dynamic customer polling TTL, and persistent exposure retry queue).
+
 ## 0.4.0
 
 - **Breaking**: Remove third-party integration identifiers, ad identifiers, ad consent / IAB TCF collection, general attribution / URL attribution / Play Install Referrer collection, and provider push token forwarding.
