@@ -1,4 +1,4 @@
-export const appActorReactNativeVersion = '0.4.0';
+export const appActorReactNativeVersion = '0.4.1';
 
 export type JsonObject = Record<string, unknown>;
 export type JsonMap<T> = Record<string, T>;
@@ -291,6 +291,7 @@ export enum AppActorPackageType {
 
 export enum AppActorProductType {
   Subscription = 'subscription',
+  NonRenewingSubscription = 'non_renewing_subscription',
   NonConsumable = 'non_consumable',
   Consumable = 'consumable',
   Unknown = 'unknown',
@@ -299,6 +300,7 @@ export enum AppActorProductType {
 export enum AppActorOwnershipType {
   Purchased = 'purchased',
   FamilyShared = 'family_shared',
+  Promotional = 'promotional',
   Unknown = 'unknown',
 }
 
@@ -489,6 +491,7 @@ export function parseSubscriptionStatus(value: unknown): AppActorSubscriptionSta
     value,
     AppActorSubscriptionStatus.Unknown,
     {
+      grace: AppActorSubscriptionStatus.GracePeriod,
       gracePeriod: AppActorSubscriptionStatus.GracePeriod,
       billingRetry: AppActorSubscriptionStatus.BillingRetry,
       onHold: AppActorSubscriptionStatus.OnHold,
