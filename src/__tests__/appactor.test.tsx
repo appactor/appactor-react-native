@@ -71,6 +71,7 @@ import {
   AppActorOptions,
   AppActorOffering,
   AppActorOfferings,
+  AppActorOwnershipType,
   AppActorPackage,
   AppActorPackageType,
   appActorPackageTypeFromString,
@@ -2438,6 +2439,84 @@ describe('AppActor React Native', () => {
     expect(queuedWithoutInfo.isQueued).toBe(true);
     expect(queuedWithoutInfo.customerInfo).toBeUndefined();
     expect(queuedWithoutInfo.purchaseInfo).toBeUndefined();
+  });
+
+  it.each(['grace', 'grace_period'])(
+    'preserves %s and its expiry in customer info',
+    (status) => {
+      const expiresAt = '2026-12-20T12:00:00Z';
+      const info = AppActorCustomerInfo.fromJson({
+        entitlements: {
+          premium: {
+            subscription_status: status,
+            grace_period_expires_at: expiresAt,
+          },
+        },
+        subscriptions: {
+          monthly: { status, grace_period_expires_at: expiresAt },
+        },
+      });
+
+      expect(info.entitlements.premium).toMatchObject({
+        subscriptionStatus: AppActorSubscriptionStatus.GracePeriod,
+        gracePeriodExpiresAt: expiresAt,
+      });
+      expect(info.subscriptions.monthly).toMatchObject({
+        status,
+        gracePeriodExpiresAt: expiresAt,
+      });
+      expect(appActorSubscriptionStatusFromString(status)).toBe(
+        AppActorSubscriptionStatus.GracePeriod
+      );
+    }
+  );
+
+  it('preserves non-renewing lifetime and promotional access', () => {
+    const info = AppActorCustomerInfo.fromJson({
+      entitlements: {
+        lifetime: { period_type: 'lifetime', will_renew: false },
+        promo: { ownership_type: 'promotional', will_renew: false },
+      },
+    });
+
+    expect(info.entitlements.lifetime?.willRenew).toBe(false);
+    expect(info.entitlements.promo).toMatchObject({
+      ownershipType: AppActorOwnershipType.Promotional,
+      willRenew: false,
+    });
+  });
+
+  it('preserves non-renewing prepaid product types and base plan IDs', () => {
+    const prepaid = { product_type: 'non_renewing_subscription' };
+    const info = AppActorCustomerInfo.fromJson({
+      entitlements: { prepaid: { ...prepaid, will_renew: false } },
+      subscriptions: { prepaid: { ...prepaid, auto_renew: false } },
+      non_subscriptions: {
+        pass: [{ ...prepaid, base_plan_id: 'week-pass' }],
+      },
+    });
+
+    const productType = AppActorProductType.NonRenewingSubscription;
+    expect(info.entitlements.prepaid).toMatchObject({
+      productType,
+      willRenew: false,
+    });
+    expect(info.subscriptions.prepaid).toMatchObject({
+      productType,
+      autoRenew: false,
+    });
+    expect(info.nonSubscriptions.pass?.[0]).toMatchObject({
+      productType,
+      basePlanId: 'week-pass',
+    });
+  });
+
+  it('round-trips non-renewing subscription packages through purchase params', () => {
+    const pkg = AppActorPackage.fromJson({
+      product_type: 'non_renewing_subscription',
+    });
+    expect(pkg.productType).toBe(AppActorProductType.NonRenewingSubscription);
+    expect(pkg.toPurchaseParams().product_type).toBe('non_renewing_subscription');
   });
 
   it('parses paused and on_hold subscription statuses', () => {

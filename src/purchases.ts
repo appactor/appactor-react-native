@@ -2,6 +2,7 @@ import {
   AppActorCancellationReason,
   AppActorOwnershipType,
   AppActorPeriodType,
+  type AppActorProductType,
   AppActorPurchaseStatus,
   AppActorStore,
   AppActorSubscriptionStatus,
@@ -17,6 +18,7 @@ import {
   parseCancellationReason,
   parseOwnershipType,
   parsePeriodType,
+  parseProductType,
   parsePurchaseStatus,
   parseStore,
   parseSubscriptionStatus,
@@ -114,6 +116,12 @@ export class AppActorTokenBalance {
   }
 }
 
+function optionalProductType(value: unknown): AppActorProductType | undefined {
+  return value == null
+    ? undefined
+    : parseProductType(requireString(value, 'product_type'));
+}
+
 export class AppActorEntitlementInfo {
   constructor(
     public readonly identifier: string,
@@ -140,7 +148,8 @@ export class AppActorEntitlementInfo {
     public readonly unsubscribeDetectedAt?: string,
     public readonly renewedAt?: string,
     public readonly activePromotionalOfferType?: string,
-    public readonly activePromotionalOfferId?: string
+    public readonly activePromotionalOfferId?: string,
+    public readonly productType?: AppActorProductType
   ) {}
 
   static fromJson(json: JsonObject): AppActorEntitlementInfo {
@@ -189,7 +198,8 @@ export class AppActorEntitlementInfo {
       optionalString(
         json.active_promotional_offer_id,
         'active_promotional_offer_id'
-      )
+      ),
+      optionalProductType(json.product_type)
     );
   }
 }
@@ -216,7 +226,8 @@ export class AppActorSubscriptionInfo {
     public readonly originalTransactionId?: string,
     public readonly latestTransactionId?: string,
     public readonly activePromotionalOfferType?: string,
-    public readonly activePromotionalOfferId?: string
+    public readonly activePromotionalOfferId?: string,
+    public readonly productType?: AppActorProductType
   ) {}
 
   static fromJson(json: JsonObject): AppActorSubscriptionInfo {
@@ -253,7 +264,8 @@ export class AppActorSubscriptionInfo {
       optionalString(
         json.active_promotional_offer_id,
         'active_promotional_offer_id'
-      )
+      ),
+      optionalProductType(json.product_type)
     );
   }
 }
@@ -269,7 +281,8 @@ export class AppActorNonSubscription {
     public readonly storeTransactionIdentifier?: string,
     public readonly isSandbox?: boolean,
     public readonly isConsumable?: boolean,
-    public readonly isRefund?: boolean
+    public readonly isRefund?: boolean,
+    public readonly productType?: AppActorProductType
   ) {}
 
   static fromJson(json: JsonObject): AppActorNonSubscription {
@@ -289,7 +302,8 @@ export class AppActorNonSubscription {
       ),
       optionalBoolean(json.is_sandbox, 'is_sandbox'),
       optionalBoolean(json.is_consumable, 'is_consumable'),
-      optionalBoolean(json.is_refund, 'is_refund')
+      optionalBoolean(json.is_refund, 'is_refund'),
+      optionalProductType(json.product_type)
     );
   }
 }
