@@ -3086,6 +3086,30 @@ describe('AppActor React Native', () => {
     ).toThrow('pricing_phases must be an array.');
   });
 
+  it('parses an optional experiment exposure token and defaults it to null', () => {
+    const assignment = AppActorExperimentAssignment.fromJson({
+      exposure_token: 'token_123',
+    });
+
+    expect(assignment.exposureToken).toBe('token_123');
+    expect(AppActorExperimentAssignment.fromJson({}).exposureToken).toBeNull();
+  });
+
+  it.each([true, false])(
+    'tracks exposure by experiment key and returns reported=%s',
+    async (reported) => {
+      mockExecute.mockResolvedValueOnce(success({ reported }));
+
+      await expect(AppActor.instance.trackExposure('paywall_v2')).resolves.toBe(
+        reported
+      );
+      expect(mockExecute).toHaveBeenCalledWith(
+        'track_experiment_exposure',
+        JSON.stringify({ experiment_key: 'paywall_v2' })
+      );
+    }
+  );
+
   it('parses experiment target, holdout, and exposure fields through getExperimentAssignment and getExperiment', async () => {
     const offeringAssignmentJson = {
       experiment_id: 'exp_1',

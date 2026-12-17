@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- Added `AppActor.instance.trackExposure(experimentKey)` for manual explicit experiment exposure reporting and optional `exposureToken` on `AppActorExperimentAssignment`.
+- Pin iOS `AppActorPlugin 0.4.3` and Android `com.appactor:appactor-plugin:4.0.3` (holdout offering suppression, deterministic override order, passive `cachedOfferings`, `X-AppActor-Experiment-Sticky-Action` handling, signed `exposureToken` proofs, and 7-day offline experiment TTL).
+
 ## 0.4.1
 
 - Added Wave 8C parity models (`promotional` ownership, `non_renewing_subscription`, `grace` status alias) and contract tests.
