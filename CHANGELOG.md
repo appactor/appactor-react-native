@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.3
+
+- Pin iOS `AppActorPlugin 0.4.4` to keep the `evaluate` revision in sync and match Android’s handling of `trackExposure` failures.
+- Pin Android `com.appactor:appactor-plugin:4.0.4` to await holdout experiment evaluation, preserve exposures when the same user logs in again, and use passive entitlement lookup.
+
 ## 0.4.2
 
 - Added `AppActor.instance.trackExposure(experimentKey)` for manual explicit experiment exposure reporting and optional `exposureToken` on `AppActorExperimentAssignment`.
