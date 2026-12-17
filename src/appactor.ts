@@ -432,6 +432,13 @@ export class AppActor {
     return AppActorExperimentAssignment.fromJson(response);
   }
 
+  async trackExposure(experimentKey: string): Promise<boolean> {
+    const response = await execute(METHOD_NAMES.trackExperimentExposure, {
+      experiment_key: experimentKey,
+    });
+    return Boolean(response.reported);
+  }
+
   /**
    * Resolves the user's standing in an experiment.
    *

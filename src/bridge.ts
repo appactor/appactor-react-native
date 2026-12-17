@@ -33,6 +33,7 @@ export const METHOD_NAMES = {
   activeEntitlementKeysOffline: 'active_entitlement_keys_offline',
   getRemoteConfigs: 'get_remote_configs',
   getExperimentAssignment: 'get_experiment_assignment',
+  trackExperimentExposure: 'track_experiment_exposure',
   setLogLevel: 'set_log_level',
   enableAppleSearchAdsTracking: 'enable_apple_search_ads_tracking',
   presentOfferCodeRedeemSheet: 'present_offer_code_redeem_sheet',
